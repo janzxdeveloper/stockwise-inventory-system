@@ -38,7 +38,9 @@ from data_structures import (
 
 app = Flask(__name__)
 
-app.secret_key = "change-this-to-a-random-secret-key"
+import os
+
+app.secret_key = os.getenv("SECRET_KEY")
 
 initialize_database()
 
@@ -648,7 +650,7 @@ def stock_transactions():
 
         try:
 
-            connection.execute("BEGIN IMMEDIATE")
+            connection.execute("BEGIN")
 
             product = connection.execute("""
                 SELECT product_id
@@ -759,13 +761,14 @@ def process_queue():
     try:
         # Lock the database for this transaction so two requests
         # cannot process the same queue item at the same time.
-        connection.execute("BEGIN IMMEDIATE")
+        connection.execute("BEGIN")
 
         # Load pending requests from oldest to newest.
         pending_rows = connection.execute("""
             SELECT *
             FROM pending_transactions
             ORDER BY queue_id ASC
+            FOR UPDATE
         """).fetchall()
 
         # Build the FIFO Queue.
