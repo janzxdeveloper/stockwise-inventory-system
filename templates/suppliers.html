@@ -1,0 +1,310 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Suppliers | StockWise</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+
+    <style>
+        .supplier-container {
+            padding: 30px;
+        }
+
+        .supplier-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 25px;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+
+        .supplier-header h1 {
+            font-size: 28px;
+            color: #172033;
+        }
+
+        .supplier-header p {
+            color: #64748b;
+            margin-top: 5px;
+        }
+
+        .add-supplier-btn {
+            background: #2563eb;
+            color: white;
+            padding: 12px 18px;
+            border-radius: 8px;
+            text-decoration: none;
+            font-weight: 600;
+        }
+
+        .add-supplier-btn:hover {
+            background: #1d4ed8;
+        }
+
+        .supplier-table-container {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            overflow-x: auto;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+        }
+
+        .supplier-table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 750px;
+        }
+
+        .supplier-table th,
+        .supplier-table td {
+            padding: 15px;
+            text-align: left;
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        .supplier-table th {
+            background: #f8fafc;
+            color: #475569;
+            font-size: 13px;
+        }
+
+        .supplier-table td {
+            color: #334155;
+            font-size: 14px;
+        }
+
+        .action-btn {
+            display: inline-block;
+            padding: 7px 11px;
+            border-radius: 6px;
+            text-decoration: none;
+            font-size: 12px;
+            font-weight: 600;
+            border: none;
+            cursor: pointer;
+        }
+
+        .edit-btn {
+            background: #dbeafe;
+            color: #1d4ed8;
+        }
+
+        .delete-btn {
+            background: #fee2e2;
+            color: #dc2626;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 40px;
+            color: #64748b;
+        }
+
+        .flash-message {
+            padding: 12px 16px;
+            margin-bottom: 15px;
+            border-radius: 8px;
+            background: #dcfce7;
+            color: #166534;
+        }
+
+        @media (max-width: 600px) {
+            .supplier-container {
+                padding: 15px;
+            }
+        }
+    </style>
+</head>
+
+<body class="dashboard-body">
+
+<div class="dashboard-layout">
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+
+        <div class="sidebar-brand">
+            <div class="logo">SW</div>
+            <span>StockWise</span>
+        </div>
+
+        <nav class="sidebar-nav">
+
+            <a href="{{ url_for('dashboard') }}" class="nav-link">
+                Dashboard
+            </a>
+
+            <a href="{{ url_for('products') }}" class="nav-link">
+                Products
+            </a>
+
+            <a href="{{ url_for('suppliers') }}"
+               class="nav-link active">
+                Suppliers
+            </a>
+
+            <a href="{{ url_for('stock_transactions') }}"
+               class="nav-link">
+                Stock Transactions
+            </a>
+
+            <a href="{{ url_for('transaction_history') }}"
+               class="nav-link">
+                Transaction History
+            </a>
+
+            <a href="{{ url_for('low_stock') }}" class="nav-link">
+                Low Stock
+            </a>
+
+            <a href="{{ url_for('inventory_report') }}"
+               class="nav-link">
+                Inventory Reports
+            </a>
+
+            <a href="{{ url_for('logout') }}" class="nav-link">
+                Logout
+            </a>
+
+        </nav>
+
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main class="main-content">
+
+        <div class="supplier-container">
+
+            <div class="supplier-header">
+
+                <div>
+                    <h1>Supplier Management</h1>
+                    <p>Manage your inventory suppliers.</p>
+                </div>
+
+                <a href="{{ url_for('add_supplier') }}"
+                   class="add-supplier-btn">
+                    + Add Supplier
+                </a>
+
+            </div>
+
+            <!-- FLASH MESSAGES -->
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% for category, message in messages %}
+                    <div class="flash-message">
+                        {{ message }}
+                    </div>
+                {% endfor %}
+            {% endwith %}
+
+            <!-- SUPPLIER TABLE -->
+            <div class="supplier-table-container">
+
+                {% if suppliers %}
+
+                <table class="supplier-table">
+
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Supplier Name</th>
+                            <th>Contact Person</th>
+                            <th>Phone</th>
+                            <th>Email</th>
+                            <th>Products</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+
+                        {% for supplier in suppliers %}
+
+                        <tr>
+
+                            <td>{{ supplier.supplier_id }}</td>
+
+                            <td>
+                                <strong>{{ supplier.supplier_name }}</strong>
+                            </td>
+
+                            <td>
+                                {{ supplier.contact_person or 'N/A' }}
+                            </td>
+
+                            <td>
+                                {{ supplier.phone or 'N/A' }}
+                            </td>
+
+                            <td>
+                                {{ supplier.email or 'N/A' }}
+                            </td>
+
+                            <td>
+                                {{ supplier.product_count }}
+                            </td>
+
+                            <td>
+
+                                <a href="{{ url_for(
+                                    'edit_supplier',
+                                    supplier_id=supplier.supplier_id
+                                ) }}"
+                                   class="action-btn edit-btn">
+                                    Edit
+                                </a>
+
+                                <form method="POST"
+                                      action="{{ url_for(
+                                          'delete_supplier',
+                                          supplier_id=supplier.supplier_id
+                                      ) }}"
+                                      style="display:inline;"
+                                      onsubmit="return confirm('Delete this supplier? Products assigned to this supplier will become unassigned.');">
+
+                                    <button type="submit"
+                                            class="action-btn delete-btn">
+                                        Delete
+                                    </button>
+
+                                </form>
+
+                            </td>
+
+                        </tr>
+
+                        {% endfor %}
+
+                    </tbody>
+
+                </table>
+
+                {% else %}
+
+                <div class="empty-state">
+
+                    <h3>No Suppliers Yet</h3>
+
+                    <p>Add your first supplier to get started.</p>
+
+                </div>
+
+                {% endif %}
+
+            </div>
+
+        </div>
+
+    </main>
+
+</div>
+
+</body>
+</html>

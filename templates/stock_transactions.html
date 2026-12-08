@@ -1,0 +1,323 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Stock Transactions | StockWise</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body class="dashboard-body">
+
+<div class="dashboard-layout">
+
+    <!-- Sidebar -->
+    <aside class="sidebar">
+
+        <div class="sidebar-logo">
+            <span class="sidebar-logo-icon">SW</span>
+            <span>STOCK<span>WISE</span></span>
+        </div>
+
+        <p class="sidebar-label">MAIN MENU</p>
+
+        <nav>
+            <a href="{{ url_for('dashboard') }}" class="nav-link">
+                <span>▦</span> Dashboard
+            </a>
+
+            <a href="{{ url_for('products') }}" class="nav-link">
+                <span>▤</span> Products
+            </a>
+
+            <a href="{{ url_for('stock_transactions') }}"
+               class="nav-link active">
+                <span>↔</span> Stock Transactions
+            </a>
+
+            <a href="{{ url_for('transaction_history') }}" class="nav-link">
+                <span>◷</span> Transaction History
+            </a>
+
+            <a href="{{ url_for('low_stock') }}" class="nav-link">
+                <span>⚠</span> Low Stock
+            </a>
+        </nav>
+
+        <div class="sidebar-bottom">
+            <a href="{{ url_for('logout') }}"
+               class="nav-link logout-link">
+                <span>↪</span> Logout
+            </a>
+        </div>
+
+    </aside>
+
+
+    <!-- Main Content -->
+    <main class="dashboard-main">
+
+        <header class="dashboard-header">
+
+            <div>
+                <h1>Stock Transactions</h1>
+                <p>Manage stock movements using a FIFO transaction queue.</p>
+            </div>
+
+            <div class="user-profile">
+
+                <div class="user-avatar">
+                    {{ session.username[0]|upper }}
+                </div>
+
+                <div>
+                    <strong>{{ session.username }}</strong>
+                    <small>{{ session.role|capitalize }}</small>
+                </div>
+
+            </div>
+
+        </header>
+
+
+        <!-- Flash Messages -->
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert-message {{ category }}">
+                        {{ message }}
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+
+        <!-- Add Transaction to Queue -->
+        <section class="dashboard-panel stock-transaction-panel">
+
+            <div class="panel-heading">
+                <div>
+                    <h2>Add Transaction to Queue</h2>
+                    <p>
+                        Submit a stock request. It will be processed
+                        according to the FIFO rule.
+                    </p>
+                </div>
+            </div>
+
+            {% if products %}
+
+                <form method="POST"
+                      action="{{ url_for('stock_transactions') }}"
+                      class="stock-transaction-form">
+
+                    <div class="form-group">
+                        <label for="product_id">Select Product</label>
+
+                        <select id="product_id"
+                                name="product_id"
+                                required>
+
+                            <option value="">Choose a product</option>
+
+                            {% for product in products %}
+                                <option value="{{ product.product_id }}">
+                                    {{ product.product_name }}
+                                    (ID: {{ product.product_id }})
+                                    - Stock: {{ product.quantity }}
+                                </option>
+                            {% endfor %}
+
+                        </select>
+                    </div>
+
+
+                    <div class="form-group">
+                        <label for="transaction_type">
+                            Transaction Type
+                        </label>
+
+                        <select id="transaction_type"
+                                name="transaction_type"
+                                required>
+
+                            <option value="">Choose transaction type</option>
+                            <option value="Stock In">Stock In</option>
+                            <option value="Stock Out">Stock Out</option>
+
+                        </select>
+                    </div>
+
+
+                    <div class="form-group">
+                        <label for="quantity">Quantity</label>
+
+                        <input type="number"
+                               id="quantity"
+                               name="quantity"
+                               min="1"
+                               step="1"
+                               placeholder="Enter quantity"
+                               required>
+                    </div>
+
+
+                    <div class="stock-form-actions">
+
+                        <button type="submit" class="primary-button">
+                            Add to Queue
+                        </button>
+
+                        <a href="{{ url_for('products') }}"
+                           class="cancel-button">
+                            Cancel
+                        </a>
+
+                    </div>
+
+                </form>
+
+            {% else %}
+
+                <div class="empty-message">
+                    No products available. Add a product before
+                    submitting a stock transaction.
+
+                    <br><br>
+
+                    <a href="{{ url_for('add_product') }}"
+                       class="primary-button">
+                        Add Product
+                    </a>
+                </div>
+
+            {% endif %}
+
+        </section>
+
+
+        <!-- Pending Transactions Queue -->
+        <section class="dashboard-panel">
+
+            <div class="panel-heading">
+
+                <div>
+                    <h2>Pending Transactions</h2>
+                    <p>
+                        Requests are processed in First In, First Out order.
+                    </p>
+                </div>
+
+                <div class="queue-count">
+                    <strong>{{ queue_size }}</strong>
+                    <span>Pending</span>
+                </div>
+
+            </div>
+
+
+            {% if pending_transactions %}
+
+                <div class="table-container">
+
+                    <table class="data-table">
+
+                        <thead>
+                            <tr>
+                                <th>Queue Position</th>
+                                <th>Product ID</th>
+                                <th>Transaction</th>
+                                <th>Quantity</th>
+                                <th>Requested By</th>
+                                <th>Date Added</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+
+                            {% for transaction in pending_transactions %}
+
+                                <tr>
+
+                                    <td>
+                                        <strong>#{{ loop.index }}</strong>
+
+                                        {% if loop.first %}
+                                            <span class="status-badge">
+                                                Next
+                                            </span>
+                                        {% endif %}
+                                    </td>
+
+                                    <td>
+                                        {{ transaction.product_id }}
+                                    </td>
+
+                                    <td>
+                                        {% if transaction.transaction_type == "Stock In" %}
+                                            <span class="status-badge success">
+                                                Stock In
+                                            </span>
+                                        {% else %}
+                                            <span class="status-badge warning">
+                                                Stock Out
+                                            </span>
+                                        {% endif %}
+                                    </td>
+
+                                    <td>{{ transaction.quantity }}</td>
+
+                                    <td>{{ transaction.username }}</td>
+
+                                    <td>{{ transaction.queued_at }}</td>
+
+                                </tr>
+
+                            {% endfor %}
+
+                        </tbody>
+
+                    </table>
+
+                </div>
+
+
+                <!-- Process Queue -->
+                <form method="POST"
+                      action="{{ url_for('process_queue') }}"
+                      class="stock-form-actions">
+
+                    <button type="submit" class="primary-button">
+                        Process Next Transaction
+                    </button>
+
+                    <p>
+                        Only the oldest pending transaction will be processed.
+                    </p>
+
+                </form>
+
+            {% else %}
+
+                <div class="empty-message">
+                    <h3>Queue is Empty</h3>
+                    <p>
+                        There are currently no pending transactions.
+                        Add a stock request above to get started.
+                    </p>
+                </div>
+
+            {% endif %}
+
+        </section>
+
+    </main>
+
+</div>
+
+</body>
+</html>

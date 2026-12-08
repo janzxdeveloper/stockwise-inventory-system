@@ -1,0 +1,220 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>{{ 'Edit' if product else 'Add' }} Product | StockWise</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body class="dashboard-body">
+
+<div class="dashboard-layout">
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+
+        <div class="sidebar-logo">
+            <span class="sidebar-logo-icon">SW</span>
+            <span>STOCK<span>WISE</span></span>
+        </div>
+
+        <p class="sidebar-label">MAIN MENU</p>
+
+        <nav>
+            <a href="{{ url_for('dashboard') }}" class="nav-link">
+                <span>▦</span> Dashboard
+            </a>
+
+            <a href="{{ url_for('products') }}" class="nav-link active">
+                <span>▤</span> Products
+            </a>
+
+            <a href="{{ url_for('suppliers') }}" class="nav-link">
+                <span>♧</span> Suppliers
+            </a>
+
+            <a href="{{ url_for('stock_transactions') }}" class="nav-link">
+                <span>↔</span> Stock Transactions
+            </a>
+
+            <a href="{{ url_for('transaction_history') }}" class="nav-link">
+                <span>◷</span> Transaction History
+            </a>
+
+            <a href="{{ url_for('low_stock') }}" class="nav-link">
+                <span>⚠</span> Low Stock
+            </a>
+
+            <a href="{{ url_for('inventory_report') }}" class="nav-link">
+                <span>▥</span> Inventory Reports
+            </a>
+        </nav>
+
+        <div class="sidebar-bottom">
+            <a href="{{ url_for('logout') }}" class="nav-link logout-link">
+                <span>↪</span> Logout
+            </a>
+        </div>
+
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main class="dashboard-main">
+
+        <header class="dashboard-header">
+            <div>
+                <h1>{{ 'Edit Product' if product else 'Add Product' }}</h1>
+                <p>Enter the product information below.</p>
+            </div>
+        </header>
+
+        <!-- FLASH MESSAGES -->
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert-message {{ category }}">
+                        {{ message }}
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <section class="dashboard-panel product-form-panel">
+
+            <form method="POST">
+
+                <div class="product-form-grid">
+
+                    <!-- PRODUCT NAME -->
+                    <div class="form-group">
+                        <label for="product_name">Product Name</label>
+
+                        <input
+                            type="text"
+                            id="product_name"
+                            name="product_name"
+                            value="{{ product.product_name if product else '' }}"
+                            placeholder="Enter product name"
+                            required
+                        >
+                    </div>
+
+                    <!-- CATEGORY -->
+                    <div class="form-group">
+                        <label for="category">Category</label>
+
+                        <input
+                            type="text"
+                            id="category"
+                            name="category"
+                            value="{{ product.category if product else '' }}"
+                            placeholder="Enter category"
+                            required
+                        >
+                    </div>
+
+                    <!-- PRICE -->
+                    <div class="form-group">
+                        <label for="price">Price (₱)</label>
+
+                        <input
+                            type="number"
+                            id="price"
+                            name="price"
+                            step="0.01"
+                            min="0"
+                            value="{{ product.price if product else '' }}"
+                            placeholder="0.00"
+                            required
+                        >
+                    </div>
+
+                    <!-- QUANTITY -->
+                    <div class="form-group">
+                        <label for="quantity">Quantity</label>
+
+                        <input
+                            type="number"
+                            id="quantity"
+                            name="quantity"
+                            min="0"
+                            value="{{ product.quantity if product else '' }}"
+                            placeholder="Enter quantity"
+                            required
+                        >
+                    </div>
+
+                    <!-- REORDER LEVEL -->
+                    <div class="form-group">
+                        <label for="reorder_level">Reorder Level</label>
+
+                        <input
+                            type="number"
+                            id="reorder_level"
+                            name="reorder_level"
+                            min="0"
+                            value="{{ product.reorder_level if product else 5 }}"
+                            required
+                        >
+                    </div>
+
+                    <!-- SUPPLIER DROPDOWN -->
+                    <div class="form-group">
+                        <label for="supplier_id">Supplier</label>
+
+                        <select
+                            id="supplier_id"
+                            name="supplier_id"
+                        >
+
+                            <option value="">
+                                No Supplier
+                            </option>
+
+                            {% for supplier in suppliers %}
+
+                                <option
+                                    value="{{ supplier.supplier_id }}"
+                                    {% if product and product.supplier_id == supplier.supplier_id %}
+                                        selected
+                                    {% endif %}
+                                >
+                                    {{ supplier.supplier_name }}
+                                </option>
+
+                            {% endfor %}
+
+                        </select>
+                    </div>
+
+                </div>
+
+                <!-- FORM BUTTONS -->
+                <div class="product-form-actions">
+
+                    <a href="{{ url_for('products') }}"
+                       class="cancel-button">
+                        Cancel
+                    </a>
+
+                    <button type="submit" class="primary-button">
+                        {{ 'Save Changes' if product else 'Add Product' }}
+                    </button>
+
+                </div>
+
+            </form>
+
+        </section>
+
+    </main>
+
+</div>
+
+</body>
+</html>

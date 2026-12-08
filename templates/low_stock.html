@@ -1,0 +1,135 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Low Stock | StockWise</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body class="dashboard-body">
+
+<div class="dashboard-layout">
+
+    <!-- Sidebar -->
+    <aside class="sidebar">
+
+        <div class="sidebar-logo">
+            <span class="sidebar-logo-icon">SW</span>
+            <span>STOCK<span>WISE</span></span>
+        </div>
+
+        <p class="sidebar-label">MAIN MENU</p>
+
+        <nav>
+            <a href="{{ url_for('dashboard') }}" class="nav-link">
+                <span>▦</span> Dashboard
+            </a>
+
+            <a href="{{ url_for('products') }}" class="nav-link">
+                <span>▤</span> Products
+            </a>
+
+            <a href="{{ url_for('stock_transactions') }}" class="nav-link">
+                <span>↔</span> Stock Transactions
+            </a>
+
+            <a href="{{ url_for('transaction_history') }}" class="nav-link">
+                <span>◷</span> Transaction History
+            </a>
+
+            <a href="{{ url_for('low_stock') }}" class="nav-link active">
+                <span>⚠</span> Low Stock
+            </a>
+        </nav>
+
+        <div class="sidebar-bottom">
+            <a href="{{ url_for('logout') }}" class="nav-link logout-link">
+                <span>↪</span> Logout
+            </a>
+        </div>
+
+    </aside>
+
+    <!-- Main Content -->
+    <main class="dashboard-main">
+
+        <header class="dashboard-header">
+            <div>
+                <h1>Low Stock Alerts</h1>
+                <p>Monitor products that need restocking.</p>
+            </div>
+
+            <div class="user-profile">
+                <div class="user-avatar">
+                    {{ session.username[0]|upper }}
+                </div>
+
+                <div>
+                    <strong>{{ session.username }}</strong>
+                    <small>{{ session.role|capitalize }}</small>
+                </div>
+            </div>
+        </header>
+
+        <section class="dashboard-panel">
+
+            <div class="panel-heading">
+                <h2>Products Needing Restock</h2>
+                <p>Products at or below their reorder level.</p>
+            </div>
+
+            {% if products %}
+
+                <div class="table-wrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Product ID</th>
+                                <th>Product Name</th>
+                                <th>Category</th>
+                                <th>Current Stock</th>
+                                <th>Reorder Level</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            {% for product in products %}
+                                <tr>
+                                    <td>#{{ product.product_id }}</td>
+                                    <td>{{ product.product_name }}</td>
+                                    <td>{{ product.category }}</td>
+                                    <td>{{ product.quantity }}</td>
+                                    <td>{{ product.reorder_level }}</td>
+                                    <td>
+                                        <span class="transaction-type stock-out-label">
+                                            Low Stock
+                                        </span>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+            {% else %}
+
+                <p class="empty-message">
+                    Great! All products have sufficient stock.
+                </p>
+
+            {% endif %}
+
+        </section>
+
+    </main>
+
+</div>
+
+</body>
+</html>

@@ -1,0 +1,128 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Login | IMS</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+          rel="stylesheet">
+</head>
+
+<body>
+
+    <div class="login-page">
+
+        <!-- Left Section -->
+        <div class="brand-section">
+
+            <div class="brand-content">
+
+                <div class="brand-logo">
+                    <span class="logo-icon">SW</span>
+                    <span>STOCK<span class="brand-light">WISE</span></span>
+                </div>
+
+                <div class="brand-message">
+                    <span class="welcome-tag">INVENTORY MANAGEMENT SYSTEM</span>
+
+                    <h1>Manage your inventory.<br>
+                        <span>Grow your business.</span>
+                    </h1>
+
+                    <p>
+                        Keep track of your products, monitor stock levels,
+                        and manage your inventory efficiently in one place.
+                    </p>
+
+                    <div class="feature-list">
+                        <div>✓ &nbsp; Real-time stock monitoring</div>
+                        <div>✓ &nbsp; Easy product management</div>
+                        <div>✓ &nbsp; Organized transaction records</div>
+                    </div>
+                </div>
+
+                <div class="brand-footer">
+                    © 2026 InventoryHub. All rights reserved.
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <!-- Right Section -->
+        <div class="form-section">
+
+            <div class="login-form-container">
+
+                <div class="mobile-logo">
+                    STOCK<span>WISE</span>
+                </div>
+
+                <div class="form-heading">
+                    <span class="form-tag">WELCOME BACK</span>
+                    <h2>Sign in to your account</h2>
+                    <p>Enter your credentials to access your dashboard.</p>
+                </div>
+
+                {% if error %}
+                    <div class="error-message">
+                        {{ error }}
+                    </div>
+                {% endif %}
+
+                <form method="POST" action="{{ url_for('login') }}">
+
+                    <div class="form-group">
+                        <label for="username">Username</label>
+
+                        <input
+                            type="text"
+                            id="username"
+                            name="username"
+                            placeholder="Enter your username"
+                            autocomplete="username"
+                            required
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="password">Password</label>
+
+                        <input
+                            type="password"
+                            id="password"
+                            name="password"
+                            placeholder="Enter your password"
+                            autocomplete="current-password"
+                            required
+                        >
+                    </div>
+
+                    <button type="submit" class="login-button">
+                        Sign In <span>→</span>
+                    </button>
+
+                </form>
+
+                <div class="login-note">
+                    <span class="lock-icon">●</span>
+                    Secure access for authorized personnel only.
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</body>
+</html>

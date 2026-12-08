@@ -1,0 +1,356 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Products | StockWise</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body class="dashboard-body">
+
+<div class="dashboard-layout">
+
+    <!-- Sidebar -->
+    <aside class="sidebar">
+
+        <div class="sidebar-logo">
+            <span class="sidebar-logo-icon">SW</span>
+            <span>STOCK<span>WISE</span></span>
+        </div>
+
+        <p class="sidebar-label">MAIN MENU</p>
+
+        <nav>
+            <a href="{{ url_for('dashboard') }}" class="nav-link">
+                <span>▦</span> Dashboard
+            </a>
+
+            <a href="{{ url_for('products') }}" class="nav-link active">
+                <span>▤</span> Products
+            </a>
+
+            <a href="{{ url_for('suppliers') }}" class="nav-link">
+                <span>♧</span> Suppliers
+            </a>
+
+            <a href="{{ url_for('stock_transactions') }}" class="nav-link">
+                <span>↔</span> Stock Transactions
+            </a>
+
+            <a href="{{ url_for('transaction_history') }}" class="nav-link">
+                <span>◷</span> Transaction History
+            </a>
+
+            <a href="{{ url_for('low_stock') }}" class="nav-link">
+                <span>⚠</span> Low Stock
+            </a>
+
+            <a href="{{ url_for('inventory_report') }}" class="nav-link">
+                <span>▧</span> Inventory Reports
+            </a>
+        </nav>
+
+        <div class="sidebar-bottom">
+            <a href="{{ url_for('logout') }}" class="nav-link logout-link">
+                <span>↪</span> Logout
+            </a>
+        </div>
+
+    </aside>
+
+
+    <!-- Main Content -->
+    <main class="dashboard-main">
+
+        <header class="dashboard-header">
+            <div>
+                <h1>Products</h1>
+                <p>Manage and organize your inventory products.</p>
+            </div>
+
+            <a href="{{ url_for('add_product') }}" class="primary-button">
+                + Add Product
+            </a>
+        </header>
+
+
+        <!-- Flash Messages -->
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert-message {{ category }}">
+                        {{ message }}
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+
+        <!-- Product Table -->
+        <section class="dashboard-panel">
+
+            <!-- Search and Sort Toolbar -->
+            <div class="product-toolbar">
+
+                <!-- Linear Search -->
+                <form method="GET"
+                      action="{{ url_for('products') }}"
+                      class="search-form">
+
+                    <input type="text"
+                           name="search"
+                           placeholder="Search product name or ID..."
+                           value="{{ search }}">
+
+                    <input type="hidden"
+                           name="supplier_id"
+                           value="{{ supplier_filter }}">
+
+                    <input type="hidden"
+                           name="sort"
+                           value="{{ sort }}">
+
+                    <input type="hidden"
+                           name="algorithm"
+                           value="{{ algorithm }}">
+
+                    <button type="submit" class="primary-button">
+                        Search
+                    </button>
+                </form>
+
+
+                <!-- Binary Search -->
+                <form method="GET"
+                      id="binary-search-form"
+                      class="search-form">
+
+                    <input type="number"
+                           id="binary-product-id"
+                           placeholder="Enter exact Product ID..."
+                           min="1"
+                           required>
+
+                    <button type="submit" class="primary-button">
+                        Find ID
+                    </button>
+                </form>
+
+
+                <!-- Supplier Filter -->
+                <form method="GET"
+                      action="{{ url_for('products') }}"
+                      class="search-form">
+
+                    <input type="hidden"
+                           name="search"
+                           value="{{ search }}">
+
+                    <input type="hidden"
+                           name="sort"
+                           value="{{ sort }}">
+
+                    <input type="hidden"
+                           name="algorithm"
+                           value="{{ algorithm }}">
+
+                    <select name="supplier_id"
+                            onchange="this.form.submit()">
+
+                        <option value="">All Suppliers</option>
+
+                        {% for supplier in suppliers %}
+                            <option value="{{ supplier.supplier_id }}"
+                                {% if supplier_filter|string == supplier.supplier_id|string %}
+                                    selected
+                                {% endif %}>
+                                {{ supplier.supplier_name }}
+                            </option>
+                        {% endfor %}
+
+                    </select>
+
+                    <button type="submit" class="primary-button">
+                        Filter
+                    </button>
+
+                </form>
+
+
+                <!-- Sorting -->
+                <form method="GET"
+                      action="{{ url_for('products') }}"
+                      class="sort-form">
+
+                    <input type="hidden"
+                           name="search"
+                           value="{{ search }}">
+
+                    <input type="hidden"
+                           name="supplier_id"
+                           value="{{ supplier_filter }}">
+
+                    <label for="sort">Sort by:</label>
+
+                    <select name="sort"
+                            id="sort"
+                            onchange="this.form.submit()">
+
+                        <option value="product_id"
+                            {% if sort == 'product_id' %}selected{% endif %}>
+                            Default
+                        </option>
+
+                        <option value="name"
+                            {% if sort == 'name' %}selected{% endif %}>
+                            Name
+                        </option>
+
+                        <option value="price"
+                            {% if sort == 'price' %}selected{% endif %}>
+                            Price
+                        </option>
+
+                        <option value="quantity"
+                            {% if sort == 'quantity' %}selected{% endif %}>
+                            Quantity
+                        </option>
+                    </select>
+
+                    <label for="algorithm">Sorting Algorithm</label>
+
+                    <select name="algorithm"
+                            id="algorithm"
+                            onchange="this.form.submit()">
+
+                        <option value="bubble"
+                            {% if algorithm == 'bubble' %}selected{% endif %}>
+                            Bubble Sort
+                        </option>
+
+                        <option value="insertion"
+                            {% if algorithm == 'insertion' %}selected{% endif %}>
+                            Insertion Sort
+                        </option>
+                    </select>
+
+                </form>
+
+            </div>
+
+
+            <!-- Product Table -->
+            {% if products %}
+
+            <div class="table-wrapper">
+
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Product Name</th>
+                            <th>Category</th>
+                            <th>Supplier</th>
+                            <th>Price</th>
+                            <th>Quantity</th>
+                            <th>Reorder Level</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        {% for product in products %}
+
+                        <tr>
+                            <td>#{{ product.product_id }}</td>
+
+                            <td>{{ product.product_name }}</td>
+
+                            <td>{{ product.category }}</td>
+
+                            <td>
+                                {{ product.supplier_name or 'No Supplier' }}
+                            </td>
+
+                            <td>₱{{ "%.2f"|format(product.price) }}</td>
+
+                            <td>{{ product.quantity }}</td>
+
+                            <td>{{ product.reorder_level }}</td>
+
+                            <td>
+                                <div class="action-buttons">
+
+                                    <a href="{{ url_for('edit_product',
+                                        product_id=product.product_id) }}"
+                                       class="edit-button">
+                                        Edit
+                                    </a>
+
+                                    <form method="POST"
+                                          action="{{ url_for('delete_product',
+                                          product_id=product.product_id) }}"
+                                          onsubmit="return confirm('Delete this product?');">
+
+                                        <button type="submit"
+                                                class="delete-button">
+                                            Delete
+                                        </button>
+
+                                    </form>
+
+                                </div>
+                            </td>
+                        </tr>
+
+                        {% endfor %}
+                    </tbody>
+
+                </table>
+
+            </div>
+
+            {% else %}
+
+                <p class="empty-message">
+                    No products found. Add a product to get started.
+                </p>
+
+            {% endif %}
+
+        </section>
+
+    </main>
+
+</div>
+
+
+<!-- Binary Search Script -->
+<script>
+document.getElementById("binary-search-form").addEventListener(
+    "submit",
+    function(event) {
+
+        event.preventDefault();
+
+        const productId = document.getElementById(
+            "binary-product-id"
+        ).value;
+
+        if (!productId || Number(productId) <= 0) {
+            alert("Please enter a valid Product ID.");
+            return;
+        }
+
+        window.location.href = "/products/find/" + productId;
+
+    }
+);
+</script>
+
+</body>
+</html>

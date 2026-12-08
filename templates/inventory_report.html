@@ -1,0 +1,264 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Inventory Report | StockWise</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+
+    <style>
+        .report-container {
+            padding: 30px;
+            background: #f8fafc;
+            min-height: 100vh;
+        }
+
+        .report-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 25px;
+            gap: 15px;
+        }
+
+        .report-header h1 {
+            color: #172033;
+            margin-bottom: 5px;
+        }
+
+        .report-actions {
+            display: flex;
+            gap: 10px;
+        }
+
+        .report-actions button {
+            padding: 11px 18px;
+            border: none;
+            border-radius: 7px;
+            cursor: pointer;
+            font-weight: 600;
+        }
+
+        .print-btn {
+            background: #2563eb;
+            color: white;
+        }
+
+        .back-btn {
+            background: #e2e8f0;
+            color: #172033;
+        }
+
+        .report-summary {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 18px;
+            margin-bottom: 25px;
+        }
+
+        .summary-card {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+        }
+
+        .summary-card p {
+            color: #64748b;
+            margin-bottom: 8px;
+        }
+
+        .summary-card h2 {
+            color: #172033;
+        }
+
+        .report-table-container {
+            background: white;
+            padding: 25px;
+            border-radius: 10px;
+            overflow-x: auto;
+        }
+
+        .report-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+        }
+
+        .report-table th,
+        .report-table td {
+            padding: 13px;
+            border-bottom: 1px solid #e2e8f0;
+            text-align: left;
+        }
+
+        .report-table th {
+            background: #f1f5f9;
+            color: #334155;
+        }
+
+        .low-stock {
+            color: #dc2626;
+            font-weight: 600;
+        }
+
+        .available {
+            color: #16a34a;
+            font-weight: 600;
+        }
+
+        @media print {
+            .report-actions {
+                display: none;
+            }
+
+            .report-container {
+                padding: 0;
+                background: white;
+            }
+
+            .report-table-container,
+            .summary-card {
+                box-shadow: none;
+                border: 1px solid #ddd;
+            }
+
+            body {
+                background: white;
+            }
+        }
+
+        @media (max-width: 700px) {
+            .report-header {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+
+            .report-summary {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="report-container">
+
+    <div class="report-header">
+        <div>
+            <h1>StockWise Inventory Report</h1>
+            <p>Generated on: {{ generated_date }}</p>
+        </div>
+
+        <div class="report-actions">
+            <button class="back-btn"
+                    onclick="window.location.href='{{ url_for('dashboard') }}'">
+                Back
+            </button>
+
+            <button class="print-btn" onclick="window.print()">
+                Print / Save PDF
+            </button>
+        </div>
+    </div>
+
+
+    <!-- SUMMARY CARDS -->
+    <div class="report-summary">
+
+        <div class="summary-card">
+            <p>Total Products</p>
+            <h2>{{ total_products }}</h2>
+        </div>
+
+        <div class="summary-card">
+            <p>Total Stock Quantity</p>
+            <h2>{{ total_stock }}</h2>
+        </div>
+
+        <div class="summary-card">
+            <p>Total Inventory Value</p>
+            <h2>₱{{ "{:,.2f}".format(inventory_value) }}</h2>
+        </div>
+
+    </div>
+
+
+    <!-- PRODUCT INVENTORY DETAILS -->
+    <div class="report-table-container">
+
+        <h2>Product Inventory Details</h2>
+
+        <table class="report-table">
+
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Product Name</th>
+                    <th>Category</th>
+                    <th>Supplier</th>
+                    <th>Price</th>
+                    <th>Quantity</th>
+                    <th>Reorder Level</th>
+                    <th>Status</th>
+                    <th>Total Value</th>
+                </tr>
+            </thead>
+
+            <tbody>
+
+                {% for product in products %}
+
+                <tr>
+                    <td>{{ product.product_id }}</td>
+
+                    <td>{{ product.product_name }}</td>
+
+                    <td>{{ product.category }}</td>
+
+                    <td>
+                        {{ product.supplier_name or 'No Supplier' }}
+                    </td>
+
+                    <td>₱{{ "{:,.2f}".format(product.price) }}</td>
+
+                    <td>{{ product.quantity }}</td>
+
+                    <td>{{ product.reorder_level }}</td>
+
+                    <td>
+                        {% if product.quantity <= product.reorder_level %}
+                            <span class="low-stock">Low Stock</span>
+                        {% else %}
+                            <span class="available">Available</span>
+                        {% endif %}
+                    </td>
+
+                    <td>
+                        ₱{{ "{:,.2f}".format(product.price * product.quantity) }}
+                    </td>
+                </tr>
+
+                {% else %}
+
+                <tr>
+                    <td colspan="9">No inventory records found.</td>
+                </tr>
+
+                {% endfor %}
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+</div>
+
+</body>
+</html>
