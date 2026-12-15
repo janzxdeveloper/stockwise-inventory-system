@@ -1226,34 +1226,79 @@ def transaction_history():
     )
 
 
+
 # ==========================================
 # INVENTORY REPORT - CSV EXPORT
-# ADMIN ONLY
+# ADMIN AND STAFF
 # ==========================================
 
 @app.route("/reports/export")
-@admin_required
+@login_required
 def export_inventory_report():
 
     connection = get_db_connection()
 
-    products = connection.execute("""
-        SELECT
-            product_id,
-            product_name,
-            category,
-            price,
-            quantity,
-            reorder_level
-        FROM products
-        ORDER BY product_id ASC
-    """).fetchall()
+    try:
 
-    connection.close()
+        products = connection.execute("""
+            SELECT
+                product_id,
+                product_name,
+                category,
+                price,
+                quantity,
+                reorder_level
+            FROM products
+            ORDER BY product_id ASC
+        """).fetchall()
+
+        # Admin sees all transactions.
+        # Staff sees only their own transactions.
+        if session["role"] == "admin":
+
+            transactions = connection.execute("""
+                SELECT
+                    transactions.transaction_id,
+                    products.product_name,
+                    transactions.transaction_type,
+                    transactions.quantity,
+                    transactions.transaction_date,
+                    users.username
+                FROM transactions
+                JOIN products
+                    ON transactions.product_id = products.product_id
+                JOIN users
+                    ON transactions.user_id = users.user_id
+                ORDER BY transactions.transaction_id DESC
+            """).fetchall()
+
+        else:
+
+            transactions = connection.execute("""
+                SELECT
+                    transactions.transaction_id,
+                    products.product_name,
+                    transactions.transaction_type,
+                    transactions.quantity,
+                    transactions.transaction_date,
+                    users.username
+                FROM transactions
+                JOIN products
+                    ON transactions.product_id = products.product_id
+                JOIN users
+                    ON transactions.user_id = users.user_id
+                WHERE transactions.user_id = ?
+                ORDER BY transactions.transaction_id DESC
+            """, (session["user_id"],)).fetchall()
+
+    finally:
+        connection.close()
 
     output = io.StringIO()
     writer = csv.writer(output)
 
+    # PRODUCT INVENTORY
+    writer.writerow(["INVENTORY REPORT"])
     writer.writerow([
         "Product ID",
         "Product Name",
@@ -1267,10 +1312,11 @@ def export_inventory_report():
 
     for product in products:
 
-        if product["quantity"] <= product["reorder_level"]:
-            status = "Low Stock"
-        else:
-            status = "Available"
+        status = (
+            "Low Stock"
+            if product["quantity"] <= product["reorder_level"]
+            else "Available"
+        )
 
         total_value = product["price"] * product["quantity"]
 
@@ -1285,10 +1331,39 @@ def export_inventory_report():
             total_value
         ])
 
+    # TRANSACTION HISTORY
+    writer.writerow([])
+    writer.writerow(["TRANSACTION HISTORY"])
+    writer.writerow([
+        "Transaction ID",
+        "Product Name",
+        "Transaction Type",
+        "Quantity",
+        "Transaction Date",
+        "Recorded By"
+    ])
+
+    for transaction in transactions:
+
+        writer.writerow([
+            transaction["transaction_id"],
+            transaction["product_name"],
+            transaction["transaction_type"],
+            transaction["quantity"],
+            transaction["transaction_date"],
+            transaction["username"]
+        ])
+
+    filename = (
+        "StockWise_Admin_Report.csv"
+        if session["role"] == "admin"
+        else "StockWise_Staff_Report.csv"
+    )
+
     response = make_response("\ufeff" + output.getvalue())
 
     response.headers["Content-Disposition"] = (
-        "attachment; filename=StockWise_Inventory_Report.csv"
+        f"attachment; filename={filename}"
     )
 
     response.headers["Content-Type"] = "text/csv; charset=utf-8"
@@ -1298,49 +1373,93 @@ def export_inventory_report():
 
 # ==========================================
 # PRINTABLE INVENTORY REPORT
-# ADMIN ONLY
+# ADMIN AND STAFF
 # ==========================================
 
 @app.route("/reports")
-@admin_required
+@login_required
 def inventory_report():
 
     connection = get_db_connection()
 
-    products = connection.execute("""
-        SELECT
-            products.*,
-            suppliers.supplier_name
-        FROM products
-        LEFT JOIN suppliers
-            ON products.supplier_id = suppliers.supplier_id
-        ORDER BY products.product_id ASC
-    """).fetchall()
+    try:
 
-    total_products = len(products)
+        products = connection.execute("""
+            SELECT
+                products.*,
+                suppliers.supplier_name
+            FROM products
+            LEFT JOIN suppliers
+                ON products.supplier_id = suppliers.supplier_id
+            ORDER BY products.product_id ASC
+        """).fetchall()
 
-    total_stock = sum(
-        product["quantity"] for product in products
-    )
+        # Admin sees all transactions.
+        if session["role"] == "admin":
 
-    inventory_value = sum(
-        product["price"] * product["quantity"]
-        for product in products
-    )
+            transactions = connection.execute("""
+                SELECT
+                    transactions.transaction_id,
+                    transactions.transaction_type,
+                    transactions.quantity,
+                    transactions.transaction_date,
+                    products.product_name,
+                    users.username
+                FROM transactions
+                JOIN products
+                    ON transactions.product_id = products.product_id
+                JOIN users
+                    ON transactions.user_id = users.user_id
+                ORDER BY transactions.transaction_id DESC
+            """).fetchall()
 
-    connection.close()
+        else:
+
+            # Staff sees only their own transactions.
+            transactions = connection.execute("""
+                SELECT
+                    transactions.transaction_id,
+                    transactions.transaction_type,
+                    transactions.quantity,
+                    transactions.transaction_date,
+                    products.product_name,
+                    users.username
+                FROM transactions
+                JOIN products
+                    ON transactions.product_id = products.product_id
+                JOIN users
+                    ON transactions.user_id = users.user_id
+                WHERE transactions.user_id = ?
+                ORDER BY transactions.transaction_id DESC
+            """, (session["user_id"],)).fetchall()
+
+        total_products = len(products)
+
+        total_stock = sum(
+            product["quantity"] for product in products
+        )
+
+        inventory_value = sum(
+            product["price"] * product["quantity"]
+            for product in products
+        )
+
+    finally:
+        connection.close()
 
     return render_template(
         "inventory_report.html",
         products=products,
+        transactions=transactions,
         total_products=total_products,
         total_stock=total_stock,
         inventory_value=inventory_value,
+        role=session["role"],
+        username=session["username"],
         generated_date=datetime.now().strftime(
             "%B %d, %Y %I:%M %p"
         )
     )
-
 
 # ==========================================
 # LOW STOCK
