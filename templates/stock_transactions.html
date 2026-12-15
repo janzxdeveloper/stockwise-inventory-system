@@ -9,13 +9,46 @@
 
     <link rel="stylesheet"
           href="{{ url_for('static', filename='css/style.css') }}">
+
+    <style>
+        .request-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .approve-btn, .reject-btn {
+            padding: 8px 12px;
+            border: none;
+            border-radius: 6px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .approve-btn {
+            background: #dcfce7;
+            color: #166534;
+        }
+
+        .reject-btn {
+            background: #fee2e2;
+            color: #dc2626;
+        }
+
+        .rejection-input {
+            width: 150px;
+            padding: 7px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+        }
+    </style>
 </head>
 
 <body class="dashboard-body">
 
 <div class="dashboard-layout">
 
-    <!-- Sidebar -->
+    <!-- SIDEBAR -->
     <aside class="sidebar">
 
         <div class="sidebar-logo">
@@ -34,6 +67,10 @@
                 <span>▤</span> Products
             </a>
 
+            <a href="{{ url_for('suppliers') }}" class="nav-link">
+                Suppliers
+            </a>
+
             <a href="{{ url_for('stock_transactions') }}"
                class="nav-link active">
                 <span>↔</span> Stock Transactions
@@ -46,6 +83,12 @@
             <a href="{{ url_for('low_stock') }}" class="nav-link">
                 <span>⚠</span> Low Stock
             </a>
+
+            {% if session.get('role') == 'admin' %}
+            <a href="{{ url_for('inventory_report') }}" class="nav-link">
+                Inventory Reports
+            </a>
+            {% endif %}
         </nav>
 
         <div class="sidebar-bottom">
@@ -57,8 +100,7 @@
 
     </aside>
 
-
-    <!-- Main Content -->
+    <!-- MAIN CONTENT -->
     <main class="dashboard-main">
 
         <header class="dashboard-header">
@@ -83,8 +125,7 @@
 
         </header>
 
-
-        <!-- Flash Messages -->
+        <!-- FLASH MESSAGES -->
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}
                 {% for category, message in messages %}
@@ -95,16 +136,14 @@
             {% endif %}
         {% endwith %}
 
-
-        <!-- Add Transaction to Queue -->
+        <!-- SUBMIT STOCK REQUEST -->
         <section class="dashboard-panel stock-transaction-panel">
 
             <div class="panel-heading">
                 <div>
-                    <h2>Add Transaction to Queue</h2>
+                    <h2>Submit Stock Request</h2>
                     <p>
-                        Submit a stock request. It will be processed
-                        according to the FIFO rule.
+                        Submit a stock request for Admin approval.
                     </p>
                 </div>
             </div>
@@ -135,7 +174,6 @@
                         </select>
                     </div>
 
-
                     <div class="form-group">
                         <label for="transaction_type">
                             Transaction Type
@@ -152,7 +190,6 @@
                         </select>
                     </div>
 
-
                     <div class="form-group">
                         <label for="quantity">Quantity</label>
 
@@ -165,11 +202,10 @@
                                required>
                     </div>
 
-
                     <div class="stock-form-actions">
 
                         <button type="submit" class="primary-button">
-                            Add to Queue
+                            Submit Request
                         </button>
 
                         <a href="{{ url_for('products') }}"
@@ -184,31 +220,29 @@
             {% else %}
 
                 <div class="empty-message">
-                    No products available. Add a product before
-                    submitting a stock transaction.
-
-                    <br><br>
-
-                    <a href="{{ url_for('add_product') }}"
-                       class="primary-button">
-                        Add Product
-                    </a>
+                    No products available.
                 </div>
 
             {% endif %}
 
         </section>
 
-
-        <!-- Pending Transactions Queue -->
+        <!-- PENDING TRANSACTIONS -->
         <section class="dashboard-panel">
 
             <div class="panel-heading">
 
                 <div>
-                    <h2>Pending Transactions</h2>
+                    <h2>
+                        {% if session.get('role') == 'admin' %}
+                            Pending Transactions
+                        {% else %}
+                            My Stock Requests
+                        {% endif %}
+                    </h2>
+
                     <p>
-                        Requests are processed in First In, First Out order.
+                        Requests are displayed in FIFO order.
                     </p>
                 </div>
 
@@ -218,7 +252,6 @@
                 </div>
 
             </div>
-
 
             {% if pending_transactions %}
 
@@ -234,6 +267,10 @@
                                 <th>Quantity</th>
                                 <th>Requested By</th>
                                 <th>Date Added</th>
+
+                                {% if session.get('role') == 'admin' %}
+                                <th>Actions</th>
+                                {% endif %}
                             </tr>
                         </thead>
 
@@ -253,9 +290,7 @@
                                         {% endif %}
                                     </td>
 
-                                    <td>
-                                        {{ transaction.product_id }}
-                                    </td>
+                                    <td>{{ transaction.product_id }}</td>
 
                                     <td>
                                         {% if transaction.transaction_type == "Stock In" %}
@@ -275,6 +310,58 @@
 
                                     <td>{{ transaction.queued_at }}</td>
 
+                                    {% if session.get('role') == 'admin' %}
+                                    <td>
+
+                                        <div class="request-actions">
+
+                                            <!-- APPROVE -->
+                                            <form method="POST"
+                                                  action="{{ url_for(
+                                                      'process_queue',
+                                                      queue_id=transaction.queue_id
+                                                  ) }}">
+
+                                                <input type="hidden"
+                                                       name="action"
+                                                       value="approve">
+
+                                                <button type="submit"
+                                                        class="approve-btn">
+                                                    Approve
+                                                </button>
+
+                                            </form>
+
+                                            <!-- REJECT -->
+                                            <form method="POST"
+                                                  action="{{ url_for(
+                                                      'process_queue',
+                                                      queue_id=transaction.queue_id
+                                                  ) }}"
+                                                  onsubmit="return confirm('Are you sure you want to reject this request?');">
+
+                                                <input type="hidden"
+                                                       name="action"
+                                                       value="reject">
+
+                                                <input type="text"
+                                                       name="rejection_reason"
+                                                       class="rejection-input"
+                                                       placeholder="Reason (optional)">
+
+                                                <button type="submit"
+                                                        class="reject-btn">
+                                                    Reject
+                                                </button>
+
+                                            </form>
+
+                                        </div>
+
+                                    </td>
+                                    {% endif %}
+
                                 </tr>
 
                             {% endfor %}
@@ -285,29 +372,12 @@
 
                 </div>
 
-
-                <!-- Process Queue -->
-                <form method="POST"
-                      action="{{ url_for('process_queue') }}"
-                      class="stock-form-actions">
-
-                    <button type="submit" class="primary-button">
-                        Process Next Transaction
-                    </button>
-
-                    <p>
-                        Only the oldest pending transaction will be processed.
-                    </p>
-
-                </form>
-
             {% else %}
 
                 <div class="empty-message">
-                    <h3>Queue is Empty</h3>
+                    <h3>No Pending Requests</h3>
                     <p>
-                        There are currently no pending transactions.
-                        Add a stock request above to get started.
+                        There are currently no pending stock requests.
                     </p>
                 </div>
 
