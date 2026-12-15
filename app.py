@@ -1,3 +1,4 @@
+
 from flask import (
     Flask,
     render_template,
@@ -9,10 +10,13 @@ from flask import (
     make_response
 )
 
+from functools import wraps
 import csv
 import io
+import os
 from datetime import datetime
-from werkzeug.security import check_password_hash
+
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from database import initialize_database, get_db_connection
 
@@ -32,22 +36,53 @@ from data_structures import (
 )
 
 
-# =================================
+# ==========================================
 # APPLICATION CONFIGURATION
-# =================================
+# ==========================================
 
 app = Flask(__name__)
-
-import os
-
 app.secret_key = os.getenv("SECRET_KEY")
 
 initialize_database()
 
 
-# =================================
+# ==========================================
+# ACCESS CONTROL
+# ==========================================
+
+def login_required(function):
+
+    @wraps(function)
+    def wrapper(*args, **kwargs):
+
+        if "user_id" not in session:
+            return redirect(url_for("login"))
+
+        return function(*args, **kwargs)
+
+    return wrapper
+
+
+def admin_required(function):
+
+    @wraps(function)
+    def wrapper(*args, **kwargs):
+
+        if "user_id" not in session:
+            return redirect(url_for("login"))
+
+        if session.get("role") != "admin":
+            flash("Access denied. Admin permission required.", "error")
+            return redirect(url_for("dashboard"))
+
+        return function(*args, **kwargs)
+
+    return wrapper
+
+
+# ==========================================
 # LOGIN
-# =================================
+# ==========================================
 
 @app.route("/", methods=["GET", "POST"])
 @app.route("/login", methods=["GET", "POST"])
@@ -65,15 +100,17 @@ def login():
 
         connection = get_db_connection()
 
-        user = connection.execute(
-            "SELECT * FROM users WHERE username = ?",
-            (username,)
-        ).fetchone()
-
-        connection.close()
+        try:
+            user = connection.execute(
+                "SELECT * FROM users WHERE username = ?",
+                (username,)
+            ).fetchone()
+        finally:
+            connection.close()
 
         if user and check_password_hash(user["password"], password):
 
+            session.clear()
             session["user_id"] = user["user_id"]
             session["username"] = user["username"]
             session["role"] = user["role"]
@@ -84,83 +121,184 @@ def login():
 
     return render_template("login.html", error=error)
 
+# ==========================================
+# STAFF ACCOUNT REGISTRATION
+# ==========================================
 
-# =================================
-# DASHBOARD - INVENTORY ANALYTICS
-# =================================
+@app.route("/register", methods=["GET", "POST"])
+def register():
+
+    if "user_id" in session:
+        return redirect(url_for("dashboard"))
+
+    error = None
+
+    if request.method == "POST":
+
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+        confirm_password = request.form.get("confirm_password", "")
+
+        # Validate required fields
+        if not username or not password or not confirm_password:
+            error = "Please complete all fields."
+
+        elif len(username) < 3 or len(username) > 30:
+            error = "Username must be between 3 and 30 characters."
+
+        elif len(password) < 8:
+            error = "Password must contain at least 8 characters."
+
+        elif password != confirm_password:
+            error = "Passwords do not match."
+
+        else:
+
+            connection = get_db_connection()
+
+            try:
+
+                # Check if username already exists
+                existing_user = connection.execute("""
+                    SELECT user_id
+                    FROM users
+                    WHERE LOWER(TRIM(username)) = LOWER(TRIM(?))
+                """, (username,)).fetchone()
+
+                if existing_user:
+                    error = "Username already exists. Please choose another."
+
+                else:
+
+                    # Securely hash the password
+                    hashed_password = generate_password_hash(password)
+
+                    # All self-registered accounts are Staff
+                    connection.execute("""
+                        INSERT INTO users (username, password, role)
+                        VALUES (?, ?, 'staff')
+                    """, (
+                        username,
+                        hashed_password
+                    ))
+
+                    connection.commit()
+
+                    flash(
+                        "Staff account created successfully! You can now log in.",
+                        "success"
+                    )
+
+                    return redirect(url_for("login"))
+
+            except Exception:
+
+                connection.rollback()
+                error = "Unable to create account. Please try again."
+
+            finally:
+                connection.close()
+
+    return render_template("register.html", error=error)
+
+# ==========================================
+# DASHBOARD
+# ==========================================
 
 @app.route("/dashboard")
+@login_required
 def dashboard():
-
-    if "user_id" not in session:
-        return redirect(url_for("login"))
 
     connection = get_db_connection()
 
-    # 1. TOTAL PRODUCTS
-    total_products = connection.execute("""
-        SELECT COUNT(*)
-        FROM products
-    """).fetchone()[0]
+    try:
 
-    # 2. TOTAL STOCK QUANTITY
-    total_stock = connection.execute("""
-        SELECT COALESCE(SUM(quantity), 0)
-        FROM products
-    """).fetchone()[0]
+        total_products = connection.execute("""
+            SELECT COUNT(*) FROM products
+        """).fetchone()[0]
 
-    # 3. LOW STOCK PRODUCTS
-    low_stock = connection.execute("""
-        SELECT COUNT(*)
-        FROM products
-        WHERE quantity <= reorder_level
-    """).fetchone()[0]
+        total_stock = connection.execute("""
+            SELECT COALESCE(SUM(quantity), 0)
+            FROM products
+        """).fetchone()[0]
 
-    # 4. TOTAL STOCK IN
-    total_stock_in = connection.execute("""
-        SELECT COALESCE(SUM(quantity), 0)
-        FROM transactions
-        WHERE transaction_type = 'Stock In'
-    """).fetchone()[0]
+        low_stock = connection.execute("""
+            SELECT COUNT(*)
+            FROM products
+            WHERE quantity <= reorder_level
+        """).fetchone()[0]
 
-    # 5. TOTAL STOCK OUT
-    total_stock_out = connection.execute("""
-        SELECT COALESCE(SUM(quantity), 0)
-        FROM transactions
-        WHERE transaction_type = 'Stock Out'
-    """).fetchone()[0]
+        # Admin-only dashboard analytics.
+        if session["role"] == "admin":
 
-    # 6. TOTAL INVENTORY VALUE
-    inventory_value = connection.execute("""
-        SELECT COALESCE(SUM(price * quantity), 0)
-        FROM products
-    """).fetchone()[0]
+            total_stock_in = connection.execute("""
+                SELECT COALESCE(SUM(quantity), 0)
+                FROM transactions
+                WHERE transaction_type = 'Stock In'
+            """).fetchone()[0]
 
-    # 7. MOST STOCKED PRODUCTS
-    top_products = connection.execute("""
-        SELECT
-            product_name,
-            quantity
-        FROM products
-        ORDER BY quantity DESC
-        LIMIT 5
-    """).fetchall()
+            total_stock_out = connection.execute("""
+                SELECT COALESCE(SUM(quantity), 0)
+                FROM transactions
+                WHERE transaction_type = 'Stock Out'
+            """).fetchone()[0]
 
-    # 8. RECENT TRANSACTIONS
-    recent_transactions = connection.execute("""
-        SELECT
-            transactions.transaction_type,
-            transactions.quantity,
-            transactions.transaction_date,
-            products.product_name
-        FROM transactions
-        JOIN products
-            ON transactions.product_id = products.product_id
-        ORDER BY transactions.transaction_id DESC
-        LIMIT 5
-    """).fetchall()
+            inventory_value = connection.execute("""
+                SELECT COALESCE(SUM(price * quantity), 0)
+                FROM products
+            """).fetchone()[0]
 
-    connection.close()
+        else:
+
+            total_stock_in = 0
+            total_stock_out = 0
+            inventory_value = 0
+
+        top_products = connection.execute("""
+            SELECT product_name, quantity
+            FROM products
+            ORDER BY quantity DESC
+            LIMIT 5
+        """).fetchall()
+
+        # Admin sees all recent transactions.
+        # Staff sees only their own recent transactions.
+        if session["role"] == "admin":
+
+            recent_transactions = connection.execute("""
+                SELECT
+                    transactions.transaction_type,
+                    transactions.quantity,
+                    transactions.transaction_date,
+                    products.product_name,
+                    users.username
+                FROM transactions
+                JOIN products
+                    ON transactions.product_id = products.product_id
+                JOIN users
+                    ON transactions.user_id = users.user_id
+                ORDER BY transactions.transaction_id DESC
+                LIMIT 5
+            """).fetchall()
+
+        else:
+
+            recent_transactions = connection.execute("""
+                SELECT
+                    transactions.transaction_type,
+                    transactions.quantity,
+                    transactions.transaction_date,
+                    products.product_name
+                FROM transactions
+                JOIN products
+                    ON transactions.product_id = products.product_id
+                WHERE transactions.user_id = ?
+                ORDER BY transactions.transaction_id DESC
+                LIMIT 5
+            """, (session["user_id"],)).fetchall()
+
+    finally:
+        connection.close()
 
     return render_template(
         "dashboard.html",
@@ -177,16 +315,13 @@ def dashboard():
     )
 
 
-
-# =================================
-# PRODUCT MANAGEMENT - SEARCH, SORT & SUPPLIER FILTER
-# =================================
+# ==========================================
+# PRODUCT MANAGEMENT - SEARCH AND SORT
+# ==========================================
 
 @app.route("/products")
+@login_required
 def products():
-
-    if "user_id" not in session:
-        return redirect(url_for("login"))
 
     search = request.args.get("search", "").strip()
     sort = request.args.get("sort", "product_id")
@@ -204,27 +339,28 @@ def products():
 
     connection = get_db_connection()
 
-    # GET ALL SUPPLIERS
-    suppliers = connection.execute("""
-        SELECT *
-        FROM suppliers
-        ORDER BY supplier_name ASC
-    """).fetchall()
+    try:
 
-    # GET PRODUCTS WITH SUPPLIER NAMES
-    all_products = connection.execute("""
-        SELECT
-            products.*,
-            suppliers.supplier_name
-        FROM products
-        LEFT JOIN suppliers
-            ON products.supplier_id = suppliers.supplier_id
-    """).fetchall()
+        suppliers = connection.execute("""
+            SELECT *
+            FROM suppliers
+            ORDER BY supplier_name ASC
+        """).fetchall()
 
-    connection.close()
+        all_products = connection.execute("""
+            SELECT
+                products.*,
+                suppliers.supplier_name
+            FROM products
+            LEFT JOIN suppliers
+                ON products.supplier_id = suppliers.supplier_id
+        """).fetchall()
 
-    # FILTER PRODUCTS BY SUPPLIER
+    finally:
+        connection.close()
+
     if supplier_filter:
+
         try:
             selected_supplier_id = int(supplier_filter)
 
@@ -240,14 +376,12 @@ def products():
     else:
         displayed_products = list(all_products)
 
-    # LINEAR SEARCH
     if search:
         displayed_products = linear_search_products(
             displayed_products,
             search
         )
 
-    # SORTING ALGORITHM
     if algorithm == "insertion":
 
         displayed_products = insertion_sort_products(
@@ -273,36 +407,43 @@ def products():
     )
 
 
-# =================================
+# ==========================================
 # BINARY SEARCH AND HASH TABLE
-# =================================
+# ==========================================
 
 @app.route("/products/find/<int:product_id>")
+@login_required
 def find_product(product_id):
-
-    if "user_id" not in session:
-        return redirect(url_for("login"))
 
     connection = get_db_connection()
 
-    all_products = connection.execute("""
-        SELECT *
-        FROM products
-        ORDER BY product_id ASC
-    """).fetchall()
+    try:
 
-    connection.close()
+        all_products = connection.execute("""
+            SELECT
+                products.*,
+                suppliers.supplier_name
+            FROM products
+            LEFT JOIN suppliers
+                ON products.supplier_id = suppliers.supplier_id
+            ORDER BY products.product_id ASC
+        """).fetchall()
 
-    # LIST DATA STRUCTURE
+        suppliers = connection.execute("""
+            SELECT *
+            FROM suppliers
+            ORDER BY supplier_name ASC
+        """).fetchall()
+
+    finally:
+        connection.close()
+
     product_list = create_product_list(all_products)
 
-    # HASH TABLE DATA STRUCTURE
     product_table = create_product_hash_table(product_list)
 
-    # HASH TABLE SEARCH
     product = hash_search_product(product_table, product_id)
 
-    # BINARY SEARCH
     binary_result = binary_search_product(
         product_list,
         product_id
@@ -313,8 +454,11 @@ def find_product(product_id):
         return render_template(
             "products.html",
             products=[product],
+            suppliers=suppliers,
             search="",
-            sort="product_id"
+            sort="product_id",
+            algorithm="bubble",
+            supplier_filter=""
         )
 
     flash("Product not found.", "error")
@@ -322,16 +466,13 @@ def find_product(product_id):
     return redirect(url_for("products"))
 
 
-# =================================
-# ADD PRODUCT WITH SUPPLIER
-# =================================
-
+# ==========================================
+# ADD PRODUCT - ADMIN ONLY
+# ==========================================
 
 @app.route("/products/add", methods=["GET", "POST"])
+@admin_required
 def add_product():
-
-    if "user_id" not in session:
-        return redirect(url_for("login"))
 
     connection = get_db_connection()
 
@@ -339,12 +480,17 @@ def add_product():
 
         product_name = request.form.get("product_name", "").strip()
         category = request.form.get("category", "").strip()
-        price = request.form.get("price", "").strip()
-        quantity = request.form.get("quantity", "").strip()
-        reorder_level = request.form.get("reorder_level", "").strip()
+        price_input = request.form.get("price", "").strip()
+        reorder_input = request.form.get("reorder_level", "").strip()
         supplier_input = request.form.get("supplier_id", "").strip()
 
-        if not product_name or not category or not price or not quantity or not reorder_level:
+        if not all([
+            product_name,
+            category,
+            price_input,
+            reorder_input
+        ]):
+
             connection.close()
             flash("Please complete all required fields.", "error")
             return redirect(url_for("add_product"))
@@ -356,26 +502,34 @@ def add_product():
         """, (product_name,)).fetchone()
 
         if existing_product:
+
             connection.close()
             flash("Product name already exists!", "error")
             return redirect(url_for("add_product"))
 
         try:
-            price = float(price)
-            quantity = int(quantity)
-            reorder_level = int(reorder_level)
 
-            if price < 0 or quantity < 0 or reorder_level < 0:
+            price = float(price_input)
+
+            # New products always start with zero stock.
+            # Stock changes must go through Admin approval.
+            quantity = 0
+
+            reorder_level = int(reorder_input)
+
+            if price < 0 or reorder_level < 0:
                 raise ValueError
 
             supplier_id = int(supplier_input) if supplier_input else None
 
         except ValueError:
+
             connection.close()
             flash("Please enter valid product values.", "error")
             return redirect(url_for("add_product"))
 
         if supplier_id is not None:
+
             supplier = connection.execute("""
                 SELECT supplier_id
                 FROM suppliers
@@ -383,6 +537,7 @@ def add_product():
             """, (supplier_id,)).fetchone()
 
             if supplier is None:
+
                 connection.close()
                 flash("Selected supplier does not exist.", "error")
                 return redirect(url_for("add_product"))
@@ -427,15 +582,13 @@ def add_product():
     )
 
 
-# =================================
-# EDIT PRODUCT WITH SUPPLIER
-# =================================
+# ==========================================
+# EDIT PRODUCT - ADMIN ONLY
+# ==========================================
 
 @app.route("/products/edit/<int:product_id>", methods=["GET", "POST"])
+@admin_required
 def edit_product(product_id):
-
-    if "user_id" not in session:
-        return redirect(url_for("login"))
 
     connection = get_db_connection()
 
@@ -448,27 +601,24 @@ def edit_product(product_id):
     if product is None:
 
         connection.close()
-
         flash("Product not found.", "error")
-
         return redirect(url_for("products"))
 
     if request.method == "POST":
 
         product_name = request.form.get("product_name", "").strip()
         category = request.form.get("category", "").strip()
-
         supplier_input = request.form.get("supplier_id", "").strip()
 
         try:
+
             price = float(request.form.get("price", ""))
-            quantity = int(request.form.get("quantity", ""))
             reorder_level = int(request.form.get("reorder_level", ""))
 
             if not product_name or not category:
                 raise ValueError
 
-            if price < 0 or quantity < 0 or reorder_level < 0:
+            if price < 0 or reorder_level < 0:
                 raise ValueError
 
             supplier_id = int(supplier_input) if supplier_input else None
@@ -476,14 +626,28 @@ def edit_product(product_id):
         except ValueError:
 
             connection.close()
-
             flash("Please enter valid product information.", "error")
 
             return redirect(
                 url_for("edit_product", product_id=product_id)
             )
 
-        # CHECK IF SELECTED SUPPLIER EXISTS
+        duplicate = connection.execute("""
+            SELECT product_id
+            FROM products
+            WHERE LOWER(TRIM(product_name)) = LOWER(TRIM(?))
+              AND product_id != ?
+        """, (product_name, product_id)).fetchone()
+
+        if duplicate:
+
+            connection.close()
+            flash("Another product already uses that name.", "error")
+
+            return redirect(
+                url_for("edit_product", product_id=product_id)
+            )
+
         if supplier_id is not None:
 
             supplier = connection.execute("""
@@ -495,19 +659,19 @@ def edit_product(product_id):
             if supplier is None:
 
                 connection.close()
-
                 flash("Selected supplier does not exist.", "error")
 
                 return redirect(
                     url_for("edit_product", product_id=product_id)
                 )
 
+        # Quantity is intentionally excluded.
+        # Stock changes must go through approved transactions.
         connection.execute("""
             UPDATE products
             SET product_name = ?,
                 category = ?,
                 price = ?,
-                quantity = ?,
                 reorder_level = ?,
                 supplier_id = ?
             WHERE product_id = ?
@@ -515,7 +679,6 @@ def edit_product(product_id):
             product_name,
             category,
             price,
-            quantity,
             reorder_level,
             supplier_id,
             product_id
@@ -525,7 +688,6 @@ def edit_product(product_id):
         connection.close()
 
         flash("Product updated successfully!", "success")
-
         return redirect(url_for("products"))
 
     suppliers = connection.execute("""
@@ -543,29 +705,26 @@ def edit_product(product_id):
     )
 
 
-# =================================
-# DELETE PRODUCT
-# =================================
+# ==========================================
+# DELETE PRODUCT - ADMIN ONLY
+# ==========================================
 
 @app.route("/products/delete/<int:product_id>", methods=["POST"])
+@admin_required
 def delete_product(product_id):
-
-    if "user_id" not in session:
-        return redirect(url_for("login"))
 
     connection = get_db_connection()
 
-    product = connection.execute(
-        "SELECT product_id FROM products WHERE product_id = ?",
-        (product_id,)
-    ).fetchone()
+    product = connection.execute("""
+        SELECT product_id
+        FROM products
+        WHERE product_id = ?
+    """, (product_id,)).fetchone()
 
     if product is None:
 
         connection.close()
-
         flash("Product not found.", "error")
-
         return redirect(url_for("products"))
 
     transaction = connection.execute("""
@@ -594,41 +753,34 @@ def delete_product(product_id):
 
         return redirect(url_for("products"))
 
-    connection.execute(
-        "DELETE FROM products WHERE product_id = ?",
-        (product_id,)
-    )
+    connection.execute("""
+        DELETE FROM products
+        WHERE product_id = ?
+    """, (product_id,))
 
     connection.commit()
     connection.close()
 
     flash("Product deleted successfully!", "success")
-
     return redirect(url_for("products"))
 
 
-# =================================
-# STOCK TRANSACTIONS - FIFO QUEUE
-# =================================
+# ==========================================
+# STOCK TRANSACTIONS - SUBMIT REQUEST
+# ==========================================
 
 @app.route("/stock-transactions", methods=["GET", "POST"])
+@login_required
 def stock_transactions():
 
-    if "user_id" not in session:
-        return redirect(url_for("login"))
-
     connection = get_db_connection()
-
-    # ENQUEUE
-    # Add a new stock request to the pending queue.
 
     if request.method == "POST":
 
         try:
+
             product_id = int(request.form.get("product_id", ""))
-            transaction_type = request.form.get(
-                "transaction_type", ""
-            )
+            transaction_type = request.form.get("transaction_type", "")
             quantity = int(request.form.get("quantity", ""))
 
             if product_id <= 0 or quantity <= 0:
@@ -640,261 +792,263 @@ def stock_transactions():
         except ValueError:
 
             connection.close()
-
-            flash(
-                "Please enter valid transaction information.",
-                "error"
-            )
-
+            flash("Please enter valid transaction information.", "error")
             return redirect(url_for("stock_transactions"))
 
-        try:
+        product = connection.execute("""
+            SELECT product_id
+            FROM products
+            WHERE product_id = ?
+        """, (product_id,)).fetchone()
 
-            connection.execute("BEGIN")
+        if product is None:
 
-            product = connection.execute("""
-                SELECT product_id
-                FROM products
-                WHERE product_id = ?
-            """, (product_id,)).fetchone()
+            connection.close()
+            flash("Selected product does not exist.", "error")
+            return redirect(url_for("stock_transactions"))
 
-            if product is None:
-
-                connection.rollback()
-                connection.close()
-
-                flash("Selected product does not exist.", "error")
-
-                return redirect(url_for("stock_transactions"))
-
-            connection.execute("""
-                INSERT INTO pending_transactions
-                (
-                    product_id,
-                    transaction_type,
-                    quantity,
-                    user_id
-                )
-                VALUES (?, ?, ?, ?)
-            """, (
+        connection.execute("""
+            INSERT INTO pending_transactions (
                 product_id,
                 transaction_type,
                 quantity,
-                session["user_id"]
-            ))
-
-            connection.commit()
-
-            flash(
-                f"{transaction_type} request added to the FIFO queue!",
-                "success"
+                user_id,
+                status
             )
+            VALUES (?, ?, ?, ?, 'Pending')
+        """, (
+            product_id,
+            transaction_type,
+            quantity,
+            session["user_id"]
+        ))
 
-        except Exception:
+        connection.commit()
+        connection.close()
 
-            connection.rollback()
-
-            flash(
-                "An error occurred while adding the transaction to the queue.",
-                "error"
-            )
-
-        finally:
-            connection.close()
+        flash(
+            "Your stock request has been submitted for Admin approval.",
+            "success"
+        )
 
         return redirect(url_for("stock_transactions"))
 
-    # DISPLAY PRODUCTS
     products_list = connection.execute("""
         SELECT product_id, product_name, quantity
         FROM products
         ORDER BY product_name ASC
     """).fetchall()
 
-    # LOAD PENDING TRANSACTIONS IN FIFO ORDER
-    pending_rows = connection.execute("""
-        SELECT
-            pending_transactions.queue_id,
-            pending_transactions.product_id,
-            pending_transactions.transaction_type,
-            pending_transactions.quantity,
-            pending_transactions.queued_at,
-            users.username
-        FROM pending_transactions
-        JOIN users
-            ON pending_transactions.user_id = users.user_id
-        ORDER BY pending_transactions.queue_id ASC
-    """).fetchall()
+    # Admin sees all pending requests.
+    # Staff sees only their own requests.
+    if session["role"] == "admin":
 
-    connection.close()
+        pending_rows = connection.execute("""
+            SELECT
+                pending_transactions.queue_id,
+                pending_transactions.product_id,
+                pending_transactions.transaction_type,
+                pending_transactions.quantity,
+                pending_transactions.queued_at,
+                pending_transactions.status,
+                pending_transactions.user_id,
+                users.username,
+                products.product_name
+            FROM pending_transactions
+            JOIN users
+                ON pending_transactions.user_id = users.user_id
+            JOIN products
+                ON pending_transactions.product_id = products.product_id
+            WHERE pending_transactions.status = 'Pending'
+            ORDER BY pending_transactions.queue_id ASC
+        """).fetchall()
 
-    # QUEUE DATA STRUCTURE
+    else:
+
+        pending_rows = connection.execute("""
+            SELECT
+                pending_transactions.queue_id,
+                pending_transactions.product_id,
+                pending_transactions.transaction_type,
+                pending_transactions.quantity,
+                pending_transactions.queued_at,
+                pending_transactions.status,
+                pending_transactions.user_id,
+                users.username,
+                products.product_name
+            FROM pending_transactions
+            JOIN users
+                ON pending_transactions.user_id = users.user_id
+            JOIN products
+                ON pending_transactions.product_id = products.product_id
+            WHERE pending_transactions.status = 'Pending'
+              AND pending_transactions.user_id = ?
+            ORDER BY pending_transactions.queue_id ASC
+        """, (session["user_id"],)).fetchall()
+
+    # FIFO QUEUE DATA STRUCTURE
     transaction_queue = TransactionQueue()
 
     for transaction in pending_rows:
         transaction_queue.enqueue(transaction)
 
     pending_transactions = transaction_queue.display()
-
     queue_size = transaction_queue.size()
+
+    # Show completed decisions to the Staff who submitted them.
+    if session["role"] == "staff":
+
+        request_history = connection.execute("""
+            SELECT
+                pending_transactions.*,
+                products.product_name,
+                admin.username AS admin_username
+            FROM pending_transactions
+            JOIN products
+                ON pending_transactions.product_id = products.product_id
+            LEFT JOIN users AS admin
+                ON pending_transactions.approved_by = admin.user_id
+            WHERE pending_transactions.user_id = ?
+              AND pending_transactions.status IN ('Approved', 'Rejected')
+            ORDER BY pending_transactions.queue_id DESC
+        """, (session["user_id"],)).fetchall()
+
+    else:
+        request_history = []
+
+    connection.close()
 
     return render_template(
         "stock_transactions.html",
         products=products_list,
         pending_transactions=pending_transactions,
-        queue_size=queue_size
+        queue_size=queue_size,
+        request_history=request_history,
+        role=session["role"]
     )
 
 
-# =================================
-# PROCESS NEXT FIFO TRANSACTION
-# =================================
+# ==========================================
+# ADMIN - APPROVE OR REJECT REQUEST
+# ==========================================
 
-@app.route("/process-queue", methods=["POST"])
-def process_queue():
+@app.route("/process-queue/<int:queue_id>", methods=["POST"])
+@admin_required
+def process_queue(queue_id):
 
-    if "user_id" not in session:
-        return redirect(url_for("login"))
+    action = request.form.get("action", "").strip()
+    rejection_reason = request.form.get("rejection_reason", "").strip()
+
+    if action not in ["approve", "reject"]:
+
+        flash("Invalid request action.", "error")
+        return redirect(url_for("stock_transactions"))
 
     connection = get_db_connection()
 
     try:
-        # Lock the database for this transaction so two requests
-        # cannot process the same queue item at the same time.
+
         connection.execute("BEGIN")
 
-        # Load pending requests from oldest to newest.
-        pending_rows = connection.execute("""
+        # Lock this request to prevent simultaneous processing.
+        pending = connection.execute("""
             SELECT *
             FROM pending_transactions
-            ORDER BY queue_id ASC
+            WHERE queue_id = ?
             FOR UPDATE
-        """).fetchall()
+        """, (queue_id,)).fetchone()
 
-        # Build the FIFO Queue.
-        transaction_queue = TransactionQueue()
+        if pending is None:
 
-        for transaction in pending_rows:
-            transaction_queue.enqueue(transaction)
-
-        if transaction_queue.is_empty():
             connection.rollback()
-            flash("There are no pending transactions.", "error")
+            flash("Request not found.", "error")
             return redirect(url_for("stock_transactions"))
 
-        # Get the oldest request.
-        next_transaction = transaction_queue.dequeue()
+        if pending["status"] != "Pending":
 
-        queue_id = next_transaction["queue_id"]
-        product_id = next_transaction["product_id"]
-        transaction_type = next_transaction["transaction_type"]
-        user_id = next_transaction["user_id"]
+            connection.rollback()
+            flash("This request has already been handled.", "error")
+            return redirect(url_for("stock_transactions"))
 
-        # Validate queued data again before changing inventory.
-        try:
-            quantity = int(next_transaction["quantity"])
-            product_id = int(product_id)
-        except (TypeError, ValueError):
+        # REJECT REQUEST
+        if action == "reject":
+
             connection.execute("""
-                DELETE FROM pending_transactions
+                UPDATE pending_transactions
+                SET status = 'Rejected',
+                    approved_by = ?,
+                    approved_at = CURRENT_TIMESTAMP,
+                    rejection_reason = ?
                 WHERE queue_id = ?
-            """, (queue_id,))
+            """, (
+                session["user_id"],
+                rejection_reason or "Rejected by Admin",
+                queue_id
+            ))
+
             connection.commit()
-            flash(
-                "The oldest queued request contained invalid data "
-                "and was removed.",
-                "error"
-            )
+
+            flash("Stock request rejected successfully.", "success")
+
             return redirect(url_for("stock_transactions"))
 
-        if quantity <= 0 or product_id <= 0:
-            connection.execute("""
-                DELETE FROM pending_transactions
-                WHERE queue_id = ?
-            """, (queue_id,))
-            connection.commit()
-            flash(
-                "The oldest queued request had an invalid quantity "
-                "or product ID and was removed.",
-                "error"
-            )
-            return redirect(url_for("stock_transactions"))
-
-        if transaction_type not in ("Stock In", "Stock Out"):
-            connection.execute("""
-                DELETE FROM pending_transactions
-                WHERE queue_id = ?
-            """, (queue_id,))
-            connection.commit()
-            flash(
-                "The oldest queued request had an invalid transaction "
-                "type and was removed.",
-                "error"
-            )
-            return redirect(url_for("stock_transactions"))
-
-        # Confirm that the product still exists.
+        # APPROVE REQUEST
         product = connection.execute("""
-            SELECT product_name, quantity
+            SELECT product_id, product_name, quantity
             FROM products
             WHERE product_id = ?
-        """, (product_id,)).fetchone()
+            FOR UPDATE
+        """, (pending["product_id"],)).fetchone()
 
         if product is None:
-            connection.execute("""
-                DELETE FROM pending_transactions
-                WHERE queue_id = ?
-            """, (queue_id,))
-            connection.commit()
-            flash(
-                "The queued request was removed because its product "
-                "no longer exists.",
-                "error"
-            )
+
+            connection.rollback()
+            flash("The requested product no longer exists.", "error")
             return redirect(url_for("stock_transactions"))
 
-        # Apply the stock change with a database-level condition.
+        quantity = pending["quantity"]
+        transaction_type = pending["transaction_type"]
+
         if transaction_type == "Stock In":
 
             connection.execute("""
                 UPDATE products
                 SET quantity = quantity + ?
                 WHERE product_id = ?
-            """, (quantity, product_id))
+            """, (quantity, pending["product_id"]))
 
-        else:  # Stock Out
+        elif transaction_type == "Stock Out":
 
-            update_result = connection.execute("""
+            if product["quantity"] < quantity:
+
+                connection.rollback()
+
+                flash(
+                    f"Cannot approve this Stock Out request. "
+                    f"{product['product_name']} has only "
+                    f"{product['quantity']} units available, "
+                    f"but {quantity} units were requested.",
+                    "error"
+                )
+
+                return redirect(url_for("stock_transactions"))
+
+            connection.execute("""
                 UPDATE products
                 SET quantity = quantity - ?
                 WHERE product_id = ?
-                  AND quantity >= ?
-            """, (quantity, product_id, quantity))
+            """, (quantity, pending["product_id"]))
 
-            if update_result.rowcount == 0:
-                available_stock = product["quantity"]
+        else:
 
-                # Remove the failed request so the FIFO queue can continue.
-                connection.execute("""
-                    DELETE FROM pending_transactions
-                    WHERE queue_id = ?
-                """, (queue_id,))
+            connection.rollback()
+            flash("Invalid transaction type.", "error")
+            return redirect(url_for("stock_transactions"))
 
-                connection.commit()
-
-                flash(
-                    f"Stock Out request rejected for "
-                    f"{product['product_name']}. Requested: {quantity}, "
-                    f"Available: {available_stock}. "
-                    f"The request was removed from the queue.",
-                    "error"
-                )
-                return redirect(url_for("stock_transactions"))
-
-        # Record only successfully processed transactions.
+        # Save the completed transaction.
+        # user_id is the original requester, not the Admin.
         connection.execute("""
-            INSERT INTO transactions
-            (
+            INSERT INTO transactions (
                 product_id,
                 transaction_type,
                 quantity,
@@ -902,31 +1056,40 @@ def process_queue():
             )
             VALUES (?, ?, ?, ?)
         """, (
-            product_id,
+            pending["product_id"],
             transaction_type,
             quantity,
-            user_id
+            pending["user_id"]
         ))
 
-        # Remove the successfully processed request from the database queue.
+        # Mark the request as approved.
         connection.execute("""
-            DELETE FROM pending_transactions
+            UPDATE pending_transactions
+            SET status = 'Approved',
+                approved_by = ?,
+                approved_at = CURRENT_TIMESTAMP,
+                rejection_reason = NULL
             WHERE queue_id = ?
-        """, (queue_id,))
+        """, (
+            session["user_id"],
+            queue_id
+        ))
 
         connection.commit()
 
         flash(
-            f"FIFO successful! {transaction_type} of {quantity} units "
-            f"of {product['product_name']} processed.",
+            f"Request approved! {quantity} units of "
+            f"{product['product_name']} have been processed.",
             "success"
         )
 
     except Exception:
+
         connection.rollback()
+
         flash(
-            "An error occurred while processing the queue. "
-            "No inventory changes were saved.",
+            "An error occurred while handling the request. "
+            "No changes were saved.",
             "error"
         )
 
@@ -936,53 +1099,79 @@ def process_queue():
     return redirect(url_for("stock_transactions"))
 
 
-# =================================
-# TRANSACTION HISTORY - STACK (LIFO)
-# =================================
+# ==========================================
+# TRANSACTION HISTORY - LIFO STACK
+# ==========================================
 
 @app.route("/transactions")
+@login_required
 def transaction_history():
-
-    if "user_id" not in session:
-        return redirect(url_for("login"))
 
     search = request.args.get("search", "").strip()
 
     connection = get_db_connection()
 
-    transactions = connection.execute("""
-        SELECT
-            transactions.transaction_id,
-            transactions.transaction_type,
-            transactions.quantity,
-            transactions.transaction_date,
-            products.product_name,
-            users.username
-        FROM transactions
-        JOIN products
-            ON transactions.product_id = products.product_id
-        JOIN users
-            ON transactions.user_id = users.user_id
-        WHERE products.product_name LIKE ?
-           OR CAST(transactions.transaction_id AS TEXT) LIKE ?
-           OR users.username LIKE ?
-        ORDER BY transactions.transaction_id ASC
-    """, (
-        f"%{search}%",
-        f"%{search}%",
-        f"%{search}%"
-    )).fetchall()
+    # Admin sees all transactions.
+    # Staff sees only their own transactions.
+    if session["role"] == "admin":
+
+        transactions = connection.execute("""
+            SELECT
+                transactions.transaction_id,
+                transactions.transaction_type,
+                transactions.quantity,
+                transactions.transaction_date,
+                products.product_name,
+                users.username
+            FROM transactions
+            JOIN products
+                ON transactions.product_id = products.product_id
+            JOIN users
+                ON transactions.user_id = users.user_id
+            WHERE products.product_name LIKE ?
+               OR CAST(transactions.transaction_id AS TEXT) LIKE ?
+               OR users.username LIKE ?
+            ORDER BY transactions.transaction_id ASC
+        """, (
+            f"%{search}%",
+            f"%{search}%",
+            f"%{search}%"
+        )).fetchall()
+
+    else:
+
+        transactions = connection.execute("""
+            SELECT
+                transactions.transaction_id,
+                transactions.transaction_type,
+                transactions.quantity,
+                transactions.transaction_date,
+                products.product_name,
+                users.username
+            FROM transactions
+            JOIN products
+                ON transactions.product_id = products.product_id
+            JOIN users
+                ON transactions.user_id = users.user_id
+            WHERE transactions.user_id = ?
+              AND (
+                    products.product_name LIKE ?
+                    OR CAST(transactions.transaction_id AS TEXT) LIKE ?
+              )
+            ORDER BY transactions.transaction_id ASC
+        """, (
+            session["user_id"],
+            f"%{search}%",
+            f"%{search}%"
+        )).fetchall()
 
     connection.close()
 
-    # STACK DATA STRUCTURE
     transaction_stack = TransactionStack()
 
-    # PUSH transactions into the stack.
     for transaction in transactions:
         transaction_stack.push(transaction)
 
-    # DISPLAY newest transactions first using LIFO.
     recent_transactions = transaction_stack.display()
 
     return render_template(
@@ -991,15 +1180,15 @@ def transaction_history():
         search=search
     )
 
-# =================================
+
+# ==========================================
 # INVENTORY REPORT - CSV EXPORT
-# =================================
+# ADMIN ONLY
+# ==========================================
 
 @app.route("/reports/export")
+@admin_required
 def export_inventory_report():
-
-    if "user_id" not in session:
-        return redirect(url_for("login"))
 
     connection = get_db_connection()
 
@@ -1017,11 +1206,9 @@ def export_inventory_report():
 
     connection.close()
 
-    # CREATE CSV FILE IN MEMORY
     output = io.StringIO()
     writer = csv.writer(output)
 
-    # CSV HEADERS
     writer.writerow([
         "Product ID",
         "Product Name",
@@ -1033,7 +1220,6 @@ def export_inventory_report():
         "Total Value"
     ])
 
-    # PRODUCT DATA
     for product in products:
 
         if product["quantity"] <= product["reorder_level"]:
@@ -1054,7 +1240,6 @@ def export_inventory_report():
             total_value
         ])
 
-    # CREATE DOWNLOAD RESPONSE
     response = make_response("\ufeff" + output.getvalue())
 
     response.headers["Content-Disposition"] = (
@@ -1066,19 +1251,17 @@ def export_inventory_report():
     return response
 
 
-# =================================
+# ==========================================
 # PRINTABLE INVENTORY REPORT
-# =================================
+# ADMIN ONLY
+# ==========================================
 
 @app.route("/reports")
+@admin_required
 def inventory_report():
-
-    if "user_id" not in session:
-        return redirect(url_for("login"))
 
     connection = get_db_connection()
 
-    # GET PRODUCTS WITH SUPPLIER NAMES
     products = connection.execute("""
         SELECT
             products.*,
@@ -1089,15 +1272,12 @@ def inventory_report():
         ORDER BY products.product_id ASC
     """).fetchall()
 
-    # TOTAL PRODUCTS
     total_products = len(products)
 
-    # TOTAL STOCK QUANTITY
     total_stock = sum(
         product["quantity"] for product in products
     )
 
-    # TOTAL INVENTORY VALUE
     inventory_value = sum(
         product["price"] * product["quantity"]
         for product in products
@@ -1111,30 +1291,30 @@ def inventory_report():
         total_products=total_products,
         total_stock=total_stock,
         inventory_value=inventory_value,
-        generated_date=datetime.now().strftime("%B %d, %Y %I:%M %p")
+        generated_date=datetime.now().strftime(
+            "%B %d, %Y %I:%M %p"
+        )
     )
 
 
-# =================================
+# ==========================================
 # LOW STOCK
-# =================================
+# ==========================================
 
 @app.route("/low-stock")
+@login_required
 def low_stock():
 
-    if "user_id" not in session:
-        return redirect(url_for("login"))
+    connection = get_db_connection()
 
-    conn = get_db_connection()
-
-    products = conn.execute("""
+    products = connection.execute("""
         SELECT *
         FROM products
         WHERE quantity <= reorder_level
         ORDER BY quantity ASC
     """).fetchall()
 
-    conn.close()
+    connection.close()
 
     return render_template(
         "low_stock.html",
@@ -1142,16 +1322,13 @@ def low_stock():
     )
 
 
-# =================================
-# SUPPLIER MANAGEMENT
-# =================================
+# ==========================================
+# SUPPLIER MANAGEMENT - VIEW
+# ==========================================
 
-# VIEW SUPPLIERS
 @app.route("/suppliers")
+@login_required
 def suppliers():
-
-    if "user_id" not in session:
-        return redirect(url_for("login"))
 
     connection = get_db_connection()
 
@@ -1174,12 +1351,13 @@ def suppliers():
     )
 
 
+# ==========================================
+# ADD SUPPLIER - ADMIN ONLY
+# ==========================================
 
 @app.route("/suppliers/add", methods=["GET", "POST"])
+@admin_required
 def add_supplier():
-
-    if "user_id" not in session:
-        return redirect(url_for("login"))
 
     if request.method == "POST":
 
@@ -1196,6 +1374,7 @@ def add_supplier():
         address = request.form.get("address", "").strip()
 
         if not supplier_name:
+
             flash("Supplier name is required.", "error")
             return redirect(url_for("add_supplier"))
 
@@ -1208,6 +1387,7 @@ def add_supplier():
         """, (supplier_name,)).fetchone()
 
         if existing_supplier:
+
             connection.close()
             flash("Supplier already exists!", "error")
             return redirect(url_for("add_supplier"))
@@ -1235,18 +1415,22 @@ def add_supplier():
         flash("Supplier added successfully!", "success")
         return redirect(url_for("suppliers"))
 
-    return render_template("add_supplier.html", supplier=None)
+    return render_template(
+        "add_supplier.html",
+        supplier=None
+    )
 
 
-# EDIT SUPPLIER
+# ==========================================
+# EDIT SUPPLIER - ADMIN ONLY
+# ==========================================
+
 @app.route(
     "/suppliers/edit/<int:supplier_id>",
     methods=["GET", "POST"]
 )
+@admin_required
 def edit_supplier(supplier_id):
-
-    if "user_id" not in session:
-        return redirect(url_for("login"))
 
     connection = get_db_connection()
 
@@ -1259,9 +1443,7 @@ def edit_supplier(supplier_id):
     if supplier is None:
 
         connection.close()
-
         flash("Supplier not found.", "error")
-
         return redirect(url_for("suppliers"))
 
     if request.method == "POST":
@@ -1281,8 +1463,23 @@ def edit_supplier(supplier_id):
         if not supplier_name:
 
             connection.close()
-
             flash("Supplier name is required.", "error")
+
+            return redirect(
+                url_for("edit_supplier", supplier_id=supplier_id)
+            )
+
+        duplicate = connection.execute("""
+            SELECT supplier_id
+            FROM suppliers
+            WHERE LOWER(TRIM(supplier_name)) = LOWER(TRIM(?))
+              AND supplier_id != ?
+        """, (supplier_name, supplier_id)).fetchone()
+
+        if duplicate:
+
+            connection.close()
+            flash("Another supplier already uses that name.", "error")
 
             return redirect(
                 url_for("edit_supplier", supplier_id=supplier_id)
@@ -1309,7 +1506,6 @@ def edit_supplier(supplier_id):
         connection.close()
 
         flash("Supplier updated successfully!", "success")
-
         return redirect(url_for("suppliers"))
 
     connection.close()
@@ -1320,15 +1516,16 @@ def edit_supplier(supplier_id):
     )
 
 
-# DELETE SUPPLIER
+# ==========================================
+# DELETE SUPPLIER - ADMIN ONLY
+# ==========================================
+
 @app.route(
     "/suppliers/delete/<int:supplier_id>",
     methods=["POST"]
 )
+@admin_required
 def delete_supplier(supplier_id):
-
-    if "user_id" not in session:
-        return redirect(url_for("login"))
 
     connection = get_db_connection()
 
@@ -1341,9 +1538,7 @@ def delete_supplier(supplier_id):
     if supplier is None:
 
         connection.close()
-
         flash("Supplier not found.", "error")
-
         return redirect(url_for("suppliers"))
 
     connection.execute("""
@@ -1355,12 +1550,12 @@ def delete_supplier(supplier_id):
     connection.close()
 
     flash("Supplier deleted successfully!", "success")
-
     return redirect(url_for("suppliers"))
 
-# =================================
+
+# ==========================================
 # LOGOUT
-# =================================
+# ==========================================
 
 @app.route("/logout")
 def logout():
@@ -1370,9 +1565,9 @@ def logout():
     return redirect(url_for("login"))
 
 
-# =================================
+# ==========================================
 # RUN APPLICATION
-# =================================
+# ==========================================
 
 if __name__ == "__main__":
     app.run(debug=True)
