@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -33,18 +32,28 @@
         .report-actions {
             display: flex;
             gap: 10px;
+            flex-wrap: wrap;
         }
 
-        .report-actions button {
+        .report-actions button,
+        .report-actions a {
             padding: 11px 18px;
             border: none;
             border-radius: 7px;
             cursor: pointer;
             font-weight: 600;
+            text-decoration: none;
+            display: inline-block;
+            font-size: 14px;
         }
 
         .print-btn {
             background: #2563eb;
+            color: white;
+        }
+
+        .download-btn {
+            background: #16a34a;
             color: white;
         }
 
@@ -81,6 +90,7 @@
             padding: 25px;
             border-radius: 10px;
             overflow-x: auto;
+            margin-bottom: 25px;
         }
 
         .report-table {
@@ -94,6 +104,7 @@
             padding: 13px;
             border-bottom: 1px solid #e2e8f0;
             text-align: left;
+            white-space: nowrap;
         }
 
         .report-table th {
@@ -109,6 +120,22 @@
         .available {
             color: #16a34a;
             font-weight: 600;
+        }
+
+        .approved {
+            color: #16a34a;
+            font-weight: 600;
+        }
+
+        .rejected {
+            color: #dc2626;
+            font-weight: 600;
+        }
+
+        .report-subtitle {
+            color: #64748b;
+            margin-top: 5px;
+            font-size: 14px;
         }
 
         @media print {
@@ -149,22 +176,37 @@
 
 <div class="report-container">
 
+    <!-- REPORT HEADER -->
     <div class="report-header">
+
         <div>
             <h1>StockWise Inventory Report</h1>
+
             <p>Generated on: {{ generated_date }}</p>
+
+            <p class="report-subtitle">
+                Prepared for: {{ username }} ({{ role|capitalize }})
+            </p>
         </div>
 
         <div class="report-actions">
+
             <button class="back-btn"
                     onclick="window.location.href='{{ url_for('dashboard') }}'">
                 Back
             </button>
 
+            <a class="download-btn"
+               href="{{ url_for('export_report') }}">
+                Download CSV
+            </a>
+
             <button class="print-btn" onclick="window.print()">
                 Print / Save PDF
             </button>
+
         </div>
+
     </div>
 
 
@@ -225,7 +267,9 @@
                         {{ product.supplier_name or 'No Supplier' }}
                     </td>
 
-                    <td>₱{{ "{:,.2f}".format(product.price) }}</td>
+                    <td>
+                        ₱{{ "{:,.2f}".format(product.price or 0) }}
+                    </td>
 
                     <td>{{ product.quantity }}</td>
 
@@ -240,7 +284,7 @@
                     </td>
 
                     <td>
-                        ₱{{ "{:,.2f}".format(product.price * product.quantity) }}
+                        ₱{{ "{:,.2f}".format((product.price or 0) * (product.quantity or 0)) }}
                     </td>
                 </tr>
 
@@ -248,6 +292,73 @@
 
                 <tr>
                     <td colspan="9">No inventory records found.</td>
+                </tr>
+
+                {% endfor %}
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+
+    <!-- TRANSACTION HISTORY -->
+    <div class="report-table-container">
+
+        <h2>Transaction History</h2>
+
+        <p class="report-subtitle">
+            {% if role == 'admin' %}
+                Complete transaction history of all users.
+            {% else %}
+                Your personal Stock In and Stock Out transaction history.
+            {% endif %}
+        </p>
+
+        <table class="report-table">
+
+            <thead>
+                <tr>
+                    <th>Transaction ID</th>
+                    <th>Product</th>
+                    <th>Transaction Type</th>
+                    <th>Quantity</th>
+                    {% if role == 'admin' %}
+                        <th>Recorded By</th>
+                    {% endif %}
+                    <th>Date</th>
+                </tr>
+            </thead>
+
+            <tbody>
+
+                {% for transaction in transactions %}
+
+                <tr>
+                    <td>{{ transaction.transaction_id }}</td>
+
+                    <td>{{ transaction.product_name }}</td>
+
+                    <td>{{ transaction.transaction_type }}</td>
+
+                    <td>{{ transaction.quantity }}</td>
+
+                    {% if role == 'admin' %}
+                        <td>{{ transaction.username }}</td>
+                    {% endif %}
+
+                    <td>{{ transaction.transaction_date }}</td>
+                </tr>
+
+                {% else %}
+
+                <tr>
+                    {% if role == 'admin' %}
+                        <td colspan="6">No transaction records found.</td>
+                    {% else %}
+                        <td colspan="5">You have no transaction records yet.</td>
+                    {% endif %}
                 </tr>
 
                 {% endfor %}
