@@ -769,6 +769,7 @@ def delete_product(product_id):
 # STOCK TRANSACTIONS - SUBMIT REQUEST
 # ==========================================
 
+
 @app.route("/stock-transactions", methods=["GET", "POST"])
 @login_required
 def stock_transactions():
@@ -778,7 +779,6 @@ def stock_transactions():
     if request.method == "POST":
 
         try:
-
             product_id = int(request.form.get("product_id", ""))
             transaction_type = request.form.get("transaction_type", "")
             quantity = int(request.form.get("quantity", ""))
@@ -790,7 +790,6 @@ def stock_transactions():
                 raise ValueError
 
         except ValueError:
-
             connection.close()
             flash("Please enter valid transaction information.", "error")
             return redirect(url_for("stock_transactions"))
@@ -802,7 +801,6 @@ def stock_transactions():
         """, (product_id,)).fetchone()
 
         if product is None:
-
             connection.close()
             flash("Selected product does not exist.", "error")
             return redirect(url_for("stock_transactions"))
@@ -833,90 +831,138 @@ def stock_transactions():
 
         return redirect(url_for("stock_transactions"))
 
-    products_list = connection.execute("""
-        SELECT product_id, product_name, quantity
-        FROM products
-        ORDER BY product_name ASC
-    """).fetchall()
+    try:
 
-    # Admin sees all pending requests.
-    # Staff sees only their own requests.
-    if session["role"] == "admin":
-
-        pending_rows = connection.execute("""
-            SELECT
-                pending_transactions.queue_id,
-                pending_transactions.product_id,
-                pending_transactions.transaction_type,
-                pending_transactions.quantity,
-                pending_transactions.queued_at,
-                pending_transactions.status,
-                pending_transactions.user_id,
-                users.username,
-                products.product_name
-            FROM pending_transactions
-            JOIN users
-                ON pending_transactions.user_id = users.user_id
-            JOIN products
-                ON pending_transactions.product_id = products.product_id
-            WHERE pending_transactions.status = 'Pending'
-            ORDER BY pending_transactions.queue_id ASC
+        products_list = connection.execute("""
+            SELECT product_id, product_name, quantity
+            FROM products
+            ORDER BY product_name ASC
         """).fetchall()
 
-    else:
+        # ======================================
+        # PENDING REQUESTS
+        # ======================================
 
-        pending_rows = connection.execute("""
-            SELECT
-                pending_transactions.queue_id,
-                pending_transactions.product_id,
-                pending_transactions.transaction_type,
-                pending_transactions.quantity,
-                pending_transactions.queued_at,
-                pending_transactions.status,
-                pending_transactions.user_id,
-                users.username,
-                products.product_name
-            FROM pending_transactions
-            JOIN users
-                ON pending_transactions.user_id = users.user_id
-            JOIN products
-                ON pending_transactions.product_id = products.product_id
-            WHERE pending_transactions.status = 'Pending'
-              AND pending_transactions.user_id = ?
-            ORDER BY pending_transactions.queue_id ASC
-        """, (session["user_id"],)).fetchall()
+        if session["role"] == "admin":
 
-    # FIFO QUEUE DATA STRUCTURE
-    transaction_queue = TransactionQueue()
+            pending_rows = connection.execute("""
+                SELECT
+                    pending_transactions.queue_id,
+                    pending_transactions.product_id,
+                    pending_transactions.transaction_type,
+                    pending_transactions.quantity,
+                    pending_transactions.queued_at,
+                    pending_transactions.status,
+                    pending_transactions.user_id,
+                    users.username,
+                    products.product_name
+                FROM pending_transactions
+                JOIN users
+                    ON pending_transactions.user_id = users.user_id
+                JOIN products
+                    ON pending_transactions.product_id = products.product_id
+                WHERE pending_transactions.status = 'Pending'
+                ORDER BY pending_transactions.queue_id ASC
+            """).fetchall()
 
-    for transaction in pending_rows:
-        transaction_queue.enqueue(transaction)
+        else:
 
-    pending_transactions = transaction_queue.display()
-    queue_size = transaction_queue.size()
+            pending_rows = connection.execute("""
+                SELECT
+                    pending_transactions.queue_id,
+                    pending_transactions.product_id,
+                    pending_transactions.transaction_type,
+                    pending_transactions.quantity,
+                    pending_transactions.queued_at,
+                    pending_transactions.status,
+                    pending_transactions.user_id,
+                    users.username,
+                    products.product_name
+                FROM pending_transactions
+                JOIN users
+                    ON pending_transactions.user_id = users.user_id
+                JOIN products
+                    ON pending_transactions.product_id = products.product_id
+                WHERE pending_transactions.status = 'Pending'
+                  AND pending_transactions.user_id = ?
+                ORDER BY pending_transactions.queue_id ASC
+            """, (session["user_id"],)).fetchall()
 
-    # Show completed decisions to the Staff who submitted them.
-    if session["role"] == "staff":
+        # ======================================
+        # FIFO QUEUE
+        # ======================================
 
-        request_history = connection.execute("""
-            SELECT
-                pending_transactions.*,
-                products.product_name,
-                admin.username AS admin_username
-            FROM pending_transactions
-            JOIN products
-                ON pending_transactions.product_id = products.product_id
-            LEFT JOIN users AS admin
-                ON pending_transactions.approved_by = admin.user_id
-            WHERE pending_transactions.user_id = ?
-              AND pending_transactions.status IN ('Approved', 'Rejected')
-            ORDER BY pending_transactions.queue_id DESC
-        """, (session["user_id"],)).fetchall()
+        transaction_queue = TransactionQueue()
 
-    else:
-        request_history = []
+        for transaction in pending_rows:
+            transaction_queue.enqueue(transaction)
 
-    connection.close()
+        pending_transactions = transaction_queue.display()
+        queue_size = transaction_queue.size()
+
+        # ======================================
+        # COMPLETED REQUEST HISTORY
+        # ======================================
+
+        if session["role"] == "admin":
+
+            request_history = connection.execute("""
+                SELECT
+                    pending_transactions.queue_id,
+                    pending_transactions.product_id,
+                    pending_transactions.transaction_type,
+                    pending_transactions.quantity,
+                    pending_transactions.user_id,
+                    pending_transactions.queued_at,
+                    pending_transactions.status,
+                    pending_transactions.approved_by,
+                    pending_transactions.approved_at,
+                    pending_transactions.rejection_reason,
+                    products.product_name,
+                    requester.username,
+                    admin.username AS admin_username
+                FROM pending_transactions
+                JOIN products
+                    ON pending_transactions.product_id = products.product_id
+                JOIN users AS requester
+                    ON pending_transactions.user_id = requester.user_id
+                LEFT JOIN users AS admin
+                    ON pending_transactions.approved_by = admin.user_id
+                WHERE pending_transactions.status IN ('Approved', 'Rejected')
+                ORDER BY pending_transactions.queue_id DESC
+            """).fetchall()
+
+        else:
+
+            request_history = connection.execute("""
+                SELECT
+                    pending_transactions.queue_id,
+                    pending_transactions.product_id,
+                    pending_transactions.transaction_type,
+                    pending_transactions.quantity,
+                    pending_transactions.user_id,
+                    pending_transactions.queued_at,
+                    pending_transactions.status,
+                    pending_transactions.approved_by,
+                    pending_transactions.approved_at,
+                    pending_transactions.rejection_reason,
+                    products.product_name,
+                    requester.username,
+                    admin.username AS admin_username
+                FROM pending_transactions
+                JOIN products
+                    ON pending_transactions.product_id = products.product_id
+                JOIN users AS requester
+                    ON pending_transactions.user_id = requester.user_id
+                LEFT JOIN users AS admin
+                    ON pending_transactions.approved_by = admin.user_id
+                WHERE pending_transactions.user_id = ?
+                  AND pending_transactions.status IN ('Approved', 'Rejected')
+                ORDER BY pending_transactions.queue_id DESC
+            """, (session["user_id"],)).fetchall()
+
+    finally:
+        connection.close()
 
     return render_template(
         "stock_transactions.html",
@@ -926,7 +972,6 @@ def stock_transactions():
         request_history=request_history,
         role=session["role"]
     )
-
 
 # ==========================================
 # ADMIN - APPROVE OR REJECT REQUEST
