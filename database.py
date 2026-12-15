@@ -105,6 +105,12 @@ def initialize_database():
         )
     """)
 
+        # Allow products to be hidden without deleting transaction history
+    cursor.execute("""
+        ALTER TABLE products
+        ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT FALSE
+    """)
+
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS transactions (
             transaction_id SERIAL PRIMARY KEY,
