@@ -1,0 +1,146 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Create Account | StockWise</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+          rel="stylesheet">
+</head>
+
+<body>
+
+    <div class="login-page">
+
+        <!-- Left Section -->
+        <div class="brand-section">
+
+            <div class="brand-content">
+
+                <div class="brand-logo">
+                    <span class="logo-icon">SW</span>
+                    <span>STOCK<span class="brand-light">WISE</span></span>
+                </div>
+
+                <div class="brand-message">
+                    <span class="welcome-tag">INVENTORY MANAGEMENT SYSTEM</span>
+
+                    <h1>Start managing.<br>
+                        <span>Stay organized.</span>
+                    </h1>
+
+                    <p>
+                        Create your Staff account and start managing
+                        inventory activities efficiently with StockWise.
+                    </p>
+
+                    <div class="feature-list">
+                        <div>✓ &nbsp; Monitor product availability</div>
+                        <div>✓ &nbsp; Submit stock requests</div>
+                        <div>✓ &nbsp; Track your transactions</div>
+                    </div>
+                </div>
+
+                <div class="brand-footer">
+                    © 2026 InventoryHub. All rights reserved.
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <!-- Right Section -->
+        <div class="form-section">
+
+            <div class="login-form-container">
+
+                <div class="mobile-logo">
+                    STOCK<span>WISE</span>
+                </div>
+
+                <div class="form-heading">
+                    <span class="form-tag">JOIN STOCKWISE</span>
+                    <h2>Create your account</h2>
+                    <p>Enter your details to register as a Staff member.</p>
+                </div>
+
+                {% if error %}
+                    <div class="error-message">
+                        {{ error }}
+                    </div>
+                {% endif %}
+
+                <form method="POST" action="{{ url_for('register') }}">
+
+                    <div class="form-group">
+                        <label for="username">Username</label>
+
+                        <input
+                            type="text"
+                            id="username"
+                            name="username"
+                            placeholder="Create a username"
+                            autocomplete="username"
+                            required
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="password">Password</label>
+
+                        <input
+                            type="password"
+                            id="password"
+                            name="password"
+                            placeholder="Create a password"
+                            autocomplete="new-password"
+                            required
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="confirm_password">Confirm Password</label>
+
+                        <input
+                            type="password"
+                            id="confirm_password"
+                            name="confirm_password"
+                            placeholder="Confirm your password"
+                            autocomplete="new-password"
+                            required
+                        >
+                    </div>
+
+                    <button type="submit" class="login-button">
+                        Create Account <span>→</span>
+                    </button>
+
+                </form>
+
+                <div class="login-note">
+                    <span class="lock-icon">●</span>
+                    Registration is available for Staff accounts only.
+                </div>
+
+                <div class="login-note">
+                    Already have an account?
+                    <a href="{{ url_for('login') }}">Sign in here</a>
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</body>
+</html>
