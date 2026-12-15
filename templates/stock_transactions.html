@@ -41,6 +41,26 @@
             border: 1px solid #cbd5e1;
             border-radius: 6px;
         }
+
+        .history-reason {
+            color: #dc2626;
+            max-width: 250px;
+            white-space: normal;
+        }
+
+        .history-approved {
+            color: #166534;
+            font-weight: 600;
+        }
+
+        .history-rejected {
+            color: #dc2626;
+            font-weight: 600;
+        }
+
+        .history-date {
+            white-space: nowrap;
+        }
     </style>
 </head>
 
@@ -142,9 +162,7 @@
             <div class="panel-heading">
                 <div>
                     <h2>Submit Stock Request</h2>
-                    <p>
-                        Submit a stock request for Admin approval.
-                    </p>
+                    <p>Submit a stock request for Admin approval.</p>
                 </div>
             </div>
 
@@ -175,9 +193,7 @@
                     </div>
 
                     <div class="form-group">
-                        <label for="transaction_type">
-                            Transaction Type
-                        </label>
+                        <label for="transaction_type">Transaction Type</label>
 
                         <select id="transaction_type"
                                 name="transaction_type"
@@ -241,9 +257,7 @@
                         {% endif %}
                     </h2>
 
-                    <p>
-                        Requests are displayed in FIFO order.
-                    </p>
+                    <p>Requests are displayed in FIFO order.</p>
                 </div>
 
                 <div class="queue-count">
@@ -284,9 +298,7 @@
                                         <strong>#{{ loop.index }}</strong>
 
                                         {% if loop.first %}
-                                            <span class="status-badge">
-                                                Next
-                                            </span>
+                                            <span class="status-badge">Next</span>
                                         {% endif %}
                                     </td>
 
@@ -305,9 +317,7 @@
                                     </td>
 
                                     <td>{{ transaction.quantity }}</td>
-
                                     <td>{{ transaction.username }}</td>
-
                                     <td>{{ transaction.queued_at }}</td>
 
                                     {% if session.get('role') == 'admin' %}
@@ -315,12 +325,8 @@
 
                                         <div class="request-actions">
 
-                                            <!-- APPROVE -->
                                             <form method="POST"
-                                                  action="{{ url_for(
-                                                      'process_queue',
-                                                      queue_id=transaction.queue_id
-                                                  ) }}">
+                                                  action="{{ url_for('process_queue', queue_id=transaction.queue_id) }}">
 
                                                 <input type="hidden"
                                                        name="action"
@@ -333,12 +339,8 @@
 
                                             </form>
 
-                                            <!-- REJECT -->
                                             <form method="POST"
-                                                  action="{{ url_for(
-                                                      'process_queue',
-                                                      queue_id=transaction.queue_id
-                                                  ) }}"
+                                                  action="{{ url_for('process_queue', queue_id=transaction.queue_id) }}"
                                                   onsubmit="return confirm('Are you sure you want to reject this request?');">
 
                                                 <input type="hidden"
@@ -376,8 +378,118 @@
 
                 <div class="empty-message">
                     <h3>No Pending Requests</h3>
+                    <p>There are currently no pending stock requests.</p>
+                </div>
+
+            {% endif %}
+
+        </section>
+
+        <!-- COMPLETED REQUEST HISTORY -->
+        <section class="dashboard-panel">
+
+            <div class="panel-heading">
+                <div>
+                    <h2>
+                        {% if session.get('role') == 'admin' %}
+                            Completed Request History
+                        {% else %}
+                            My Request History
+                        {% endif %}
+                    </h2>
+
                     <p>
-                        There are currently no pending stock requests.
+                        View approved and rejected stock requests.
+                    </p>
+                </div>
+            </div>
+
+            {% if request_history %}
+
+                <div class="table-container">
+
+                    <table class="data-table">
+
+                        <thead>
+                            <tr>
+                                <th>Request ID</th>
+                                <th>Product</th>
+                                <th>Transaction</th>
+                                <th>Quantity</th>
+
+                                {% if session.get('role') == 'admin' %}
+                                    <th>Requested By</th>
+                                {% endif %}
+
+                                <th>Status</th>
+                                <th>Processed By</th>
+                                <th>Rejection Reason</th>
+                                <th>Processed Date</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+
+                            {% for item in request_history %}
+
+                                <tr>
+
+                                    <td>#{{ item.queue_id }}</td>
+
+                                    <td>{{ item.product_name }}</td>
+
+                                    <td>{{ item.transaction_type }}</td>
+
+                                    <td>{{ item.quantity }}</td>
+
+                                    {% if session.get('role') == 'admin' %}
+                                        <td>{{ item.username }}</td>
+                                    {% endif %}
+
+                                    <td>
+                                        {% if item.status == 'Approved' %}
+                                            <span class="history-approved">
+                                                Approved
+                                            </span>
+                                        {% else %}
+                                            <span class="history-rejected">
+                                                Rejected
+                                            </span>
+                                        {% endif %}
+                                    </td>
+
+                                    <td>
+                                        {{ item.admin_username or 'N/A' }}
+                                    </td>
+
+                                    <td class="history-reason">
+                                        {% if item.status == 'Rejected' %}
+                                            {{ item.rejection_reason or 'No reason provided.' }}
+                                        {% else %}
+                                            —
+                                        {% endif %}
+                                    </td>
+
+                                    <td class="history-date">
+                                        {{ item.approved_at or 'N/A' }}
+                                    </td>
+
+                                </tr>
+
+                            {% endfor %}
+
+                        </tbody>
+
+                    </table>
+
+                </div>
+
+            {% else %}
+
+                <div class="empty-message">
+                    <h3>No Completed Requests</h3>
+                    <p>
+                        Approved and rejected requests will appear here.
                     </p>
                 </div>
 
