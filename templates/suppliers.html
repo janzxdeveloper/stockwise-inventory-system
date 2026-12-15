@@ -11,9 +11,7 @@
           href="{{ url_for('static', filename='css/style.css') }}">
 
     <style>
-        .supplier-container {
-            padding: 30px;
-        }
+        .supplier-container { padding: 30px; }
 
         .supplier-header {
             display: flex;
@@ -43,9 +41,7 @@
             font-weight: 600;
         }
 
-        .add-supplier-btn:hover {
-            background: #1d4ed8;
-        }
+        .add-supplier-btn:hover { background: #1d4ed8; }
 
         .supplier-table-container {
             background: white;
@@ -115,9 +111,7 @@
         }
 
         @media (max-width: 600px) {
-            .supplier-container {
-                padding: 15px;
-            }
+            .supplier-container { padding: 15px; }
         }
     </style>
 </head>
@@ -163,10 +157,12 @@
                 Low Stock
             </a>
 
+            {% if session.get('role') == 'admin' %}
             <a href="{{ url_for('inventory_report') }}"
                class="nav-link">
                 Inventory Reports
             </a>
+            {% endif %}
 
             <a href="{{ url_for('logout') }}" class="nav-link">
                 Logout
@@ -188,10 +184,12 @@
                     <p>Manage your inventory suppliers.</p>
                 </div>
 
+                {% if session.get('role') == 'admin' %}
                 <a href="{{ url_for('add_supplier') }}"
                    class="add-supplier-btn">
                     + Add Supplier
                 </a>
+                {% endif %}
 
             </div>
 
@@ -219,7 +217,10 @@
                             <th>Phone</th>
                             <th>Email</th>
                             <th>Products</th>
+
+                            {% if session.get('role') == 'admin' %}
                             <th>Actions</th>
+                            {% endif %}
                         </tr>
                     </thead>
 
@@ -251,6 +252,7 @@
                                 {{ supplier.product_count }}
                             </td>
 
+                            {% if session.get('role') == 'admin' %}
                             <td>
 
                                 <a href="{{ url_for(
@@ -277,6 +279,7 @@
                                 </form>
 
                             </td>
+                            {% endif %}
 
                         </tr>
 
@@ -289,11 +292,8 @@
                 {% else %}
 
                 <div class="empty-state">
-
                     <h3>No Suppliers Yet</h3>
-
                     <p>Add your first supplier to get started.</p>
-
                 </div>
 
                 {% endif %}
