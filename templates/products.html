@@ -1,4 +1,4 @@
-
+```html
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -49,9 +49,11 @@
                 <span>⚠</span> Low Stock
             </a>
 
+            {% if session.role == 'admin' %}
             <a href="{{ url_for('inventory_report') }}" class="nav-link">
                 <span>▧</span> Inventory Reports
             </a>
+            {% endif %}
         </nav>
 
         <div class="sidebar-bottom">
@@ -72,9 +74,11 @@
                 <p>Manage and organize your inventory products.</p>
             </div>
 
+            {% if session.role == 'admin' %}
             <a href="{{ url_for('add_product') }}" class="primary-button">
                 + Add Product
             </a>
+            {% endif %}
         </header>
 
 
@@ -258,7 +262,10 @@
                             <th>Price</th>
                             <th>Quantity</th>
                             <th>Reorder Level</th>
+
+                            {% if session.role == 'admin' %}
                             <th>Actions</th>
+                            {% endif %}
                         </tr>
                     </thead>
 
@@ -282,6 +289,7 @@
 
                             <td>{{ product.reorder_level }}</td>
 
+                            {% if session.role == 'admin' %}
                             <td>
                                 <div class="action-buttons">
 
@@ -305,6 +313,8 @@
 
                                 </div>
                             </td>
+                            {% endif %}
+
                         </tr>
 
                         {% endfor %}
@@ -354,3 +364,4 @@ document.getElementById("binary-search-form").addEventListener(
 
 </body>
 </html>
+```
