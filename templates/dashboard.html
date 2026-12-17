@@ -10,7 +10,9 @@
     <link rel="stylesheet"
           href="{{ url_for('static', filename='css/style.css') }}">
 
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    {% if role == 'admin' %}
+        <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    {% endif %}
 
     <style>
         .analytics-grid {
@@ -117,8 +119,6 @@
             padding: 30px 10px;
         }
 
-        /* INVENTORY REPORT BUTTONS */
-
         .report-actions {
             display: flex;
             gap: 12px;
@@ -208,6 +208,11 @@
                 <span>▤</span> Products
             </a>
 
+            <a href="{{ url_for('suppliers') }}"
+               class="nav-link">
+                <span>♧</span> Suppliers
+            </a>
+
             <a href="{{ url_for('stock_transactions') }}"
                class="nav-link">
                 <span>↔</span> Stock Transactions
@@ -223,11 +228,15 @@
                 <span>⚠</span> Low Stock
             </a>
 
-            <!-- NEW: INVENTORY REPORTS -->
-            <a href="{{ url_for('inventory_report') }}"
-               class="nav-link">
-                <span>📊</span> Inventory Reports
-            </a>
+            <!-- ADMIN ONLY -->
+            {% if role == 'admin' %}
+
+                <a href="{{ url_for('inventory_report') }}"
+                   class="nav-link">
+                    <span>📊</span> Inventory Reports
+                </a>
+
+            {% endif %}
 
         </nav>
 
@@ -250,12 +259,14 @@
         <header class="dashboard-header">
 
             <div>
+
                 <h1>Dashboard</h1>
 
                 <p>
                     Welcome back, {{ username }}!
                     Here's your inventory overview.
                 </p>
+
             </div>
 
             <div class="user-profile">
@@ -278,25 +289,40 @@
         <section class="stats-grid">
 
             <div class="stat-card">
+
                 <div class="stat-icon blue">▤</div>
+
                 <p>Total Products</p>
+
                 <h2>{{ total_products }}</h2>
+
                 <small>Registered products</small>
+
             </div>
 
+
             <div class="stat-card">
+
                 <div class="stat-icon green">▦</div>
+
                 <p>Total Stock Quantity</p>
+
                 <h2>{{ total_stock }}</h2>
+
                 <small>Items currently in stock</small>
+
             </div>
+
 
             <a href="{{ url_for('low_stock') }}"
                class="stat-card low-stock-card">
 
                 <div class="stat-icon orange">!</div>
+
                 <p>Low Stock Alerts</p>
+
                 <h2>{{ low_stock }}</h2>
+
                 <small>Products needing restock →</small>
 
             </a>
@@ -304,61 +330,93 @@
         </section>
 
 
-        <!-- ANALYTICS STATISTICS -->
-        <section class="analytics-grid">
+        <!-- ADMIN-ONLY ANALYTICS -->
+        {% if role == 'admin' %}
 
-            <div class="analytics-card">
-                <p>Total Stock In</p>
-                <h2>{{ total_stock_in }}</h2>
-                <small>Units received</small>
-            </div>
+            <section class="analytics-grid">
 
-            <div class="analytics-card">
-                <p>Total Stock Out</p>
-                <h2>{{ total_stock_out }}</h2>
-                <small>Units released</small>
-            </div>
+                <div class="analytics-card">
 
-            <div class="analytics-card">
-                <p>Inventory Value</p>
-                <h2>₱{{ "{:,.2f}".format(inventory_value) }}</h2>
-                <small>Based on current product prices</small>
-            </div>
+                    <p>Total Stock In</p>
 
-        </section>
+                    <h2>{{ total_stock_in }}</h2>
+
+                    <small>Units received</small>
+
+                </div>
 
 
-        <!-- INVENTORY REPORT ACTIONS -->
-        <section class="report-actions">
+                <div class="analytics-card">
 
-            <a href="{{ url_for('inventory_report') }}"
-               class="report-btn report-btn-primary">
-                📊 View Inventory Report
-            </a>
+                    <p>Total Stock Out</p>
 
-            <a href="{{ url_for('export_inventory_report') }}"
-               class="report-btn report-btn-secondary">
-                ⬇ Download CSV
-            </a>
+                    <h2>{{ total_stock_out }}</h2>
 
-        </section>
+                    <small>Units released</small>
+
+                </div>
+
+
+                <div class="analytics-card">
+
+                    <p>Inventory Value</p>
+
+                    <h2>
+                        ₱{{ "{:,.2f}".format(inventory_value) }}
+                    </h2>
+
+                    <small>Based on current product prices</small>
+
+                </div>
+
+            </section>
+
+
+            <!-- INVENTORY REPORT ACTIONS -->
+            <section class="report-actions">
+
+                <a href="{{ url_for('inventory_report') }}"
+                   class="report-btn report-btn-primary">
+
+                    📊 View Inventory Report
+
+                </a>
+
+                <a href="{{ url_for('export_inventory_report') }}"
+                   class="report-btn report-btn-secondary">
+
+                    ⬇ Download CSV
+
+                </a>
+
+            </section>
+
+        {% endif %}
 
 
         <!-- CHARTS AND TOP PRODUCTS -->
         <section class="analytics-layout">
 
-            <!-- STOCK MOVEMENT CHART -->
-            <div class="analytics-panel">
+            {% if role == 'admin' %}
 
-                <h2>Stock Movement Overview</h2>
+                <!-- STOCK MOVEMENT CHART -->
+                <div class="analytics-panel">
 
-                <p>Comparison of incoming and outgoing stock</p>
+                    <h2>Stock Movement Overview</h2>
 
-                <div class="chart-container">
-                    <canvas id="stockMovementChart"></canvas>
+                    <p>
+                        Comparison of incoming and outgoing stock
+                    </p>
+
+                    <div class="chart-container">
+
+                        <canvas id="stockMovementChart"></canvas>
+
+                    </div>
+
                 </div>
 
-            </div>
+            {% endif %}
 
 
             <!-- TOP STOCKED PRODUCTS -->
@@ -366,7 +424,9 @@
 
                 <h2>Top 5 Most Stocked Products</h2>
 
-                <p>Products with the highest available quantities</p>
+                <p>
+                    Products with the highest available quantities
+                </p>
 
                 {% if top_products %}
 
@@ -419,11 +479,27 @@
             <div class="panel-heading">
 
                 <div>
-                    <h2>Recent Transactions</h2>
-                    <p>Latest inventory movements</p>
+
+                    <h2>
+                        {% if role == 'admin' %}
+                            Recent Transactions
+                        {% else %}
+                            My Recent Transactions
+                        {% endif %}
+                    </h2>
+
+                    <p>
+                        {% if role == 'admin' %}
+                            Latest inventory movements from all users.
+                        {% else %}
+                            Latest inventory movements submitted by you.
+                        {% endif %}
+                    </p>
+
                 </div>
 
             </div>
+
 
             {% if recent_transactions %}
 
@@ -432,23 +508,61 @@
                     <table>
 
                         <thead>
+
                             <tr>
                                 <th>Product</th>
                                 <th>Type</th>
                                 <th>Quantity</th>
                                 <th>Date</th>
+
+                                {% if role == 'admin' %}
+                                    <th>Recorded By</th>
+                                {% endif %}
+
                             </tr>
+
                         </thead>
+
 
                         <tbody>
 
                             {% for transaction in recent_transactions %}
 
                                 <tr>
-                                    <td>{{ transaction.product_name }}</td>
-                                    <td>{{ transaction.transaction_type }}</td>
-                                    <td>{{ transaction.quantity }}</td>
-                                    <td>{{ transaction.transaction_date }}</td>
+
+                                    <td>
+                                        {{ transaction.product_name }}
+                                    </td>
+
+                                    <td>
+                                        <span class="transaction-type
+                                            {% if transaction.transaction_type == 'Stock In' %}
+                                                stock-in-label
+                                            {% else %}
+                                                stock-out-label
+                                            {% endif %}">
+
+                                            {{ transaction.transaction_type }}
+
+                                        </span>
+                                    </td>
+
+                                    <td>
+                                        {{ transaction.quantity }}
+                                    </td>
+
+                                    <td>
+                                        {{ transaction.transaction_date }}
+                                    </td>
+
+                                    {% if role == 'admin' %}
+
+                                        <td>
+                                            {{ transaction.username }}
+                                        </td>
+
+                                    {% endif %}
+
                                 </tr>
 
                             {% endfor %}
@@ -462,7 +576,13 @@
             {% else %}
 
                 <p class="empty-message">
-                    No transactions recorded yet.
+
+                    {% if role == 'admin' %}
+                        No transactions recorded yet.
+                    {% else %}
+                        You have no approved stock transactions yet.
+                    {% endif %}
+
                 </p>
 
             {% endif %}
@@ -474,76 +594,84 @@
 </div>
 
 
-<!-- CHART.JS -->
+<!-- CHART.JS: ADMIN ONLY -->
+{% if role == 'admin' %}
+
 <script>
 
     const stockChart = document.getElementById(
         "stockMovementChart"
     );
 
-    new Chart(stockChart, {
+    if (stockChart) {
 
-        type: "bar",
+        new Chart(stockChart, {
 
-        data: {
+            type: "bar",
 
-            labels: ["Stock In", "Stock Out"],
+            data: {
 
-            datasets: [{
+                labels: ["Stock In", "Stock Out"],
 
-                label: "Units",
+                datasets: [{
 
-                data: [
-                    {{ total_stock_in }},
-                    {{ total_stock_out }}
-                ],
+                    label: "Units",
 
-                backgroundColor: [
-                    "#22c55e",
-                    "#ef4444"
-                ],
+                    data: [
+                        {{ total_stock_in }},
+                        {{ total_stock_out }}
+                    ],
 
-                borderRadius: 8,
+                    backgroundColor: [
+                        "#22c55e",
+                        "#ef4444"
+                    ],
 
-                barThickness: 65
+                    borderRadius: 8,
 
-            }]
+                    barThickness: 65
 
-        },
-
-        options: {
-
-            responsive: true,
-
-            maintainAspectRatio: false,
-
-            plugins: {
-
-                legend: {
-                    display: false
-                }
+                }]
 
             },
 
-            scales: {
+            options: {
 
-                y: {
+                responsive: true,
 
-                    beginAtZero: true,
+                maintainAspectRatio: false,
 
-                    ticks: {
-                        precision: 0
+                plugins: {
+
+                    legend: {
+                        display: false
+                    }
+
+                },
+
+                scales: {
+
+                    y: {
+
+                        beginAtZero: true,
+
+                        ticks: {
+                            precision: 0
+                        }
+
                     }
 
                 }
 
             }
 
-        }
+        });
 
-    });
+    }
 
 </script>
+
+{% endif %}
 
 </body>
 </html>
