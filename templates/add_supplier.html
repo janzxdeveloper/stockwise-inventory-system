@@ -171,10 +171,15 @@
                 Low Stock
             </a>
 
-            <a href="{{ url_for('inventory_report') }}"
-               class="nav-link">
-                Inventory Reports
-            </a>
+            <!-- ADMIN ONLY -->
+            {% if session.role == 'admin' %}
+
+                <a href="{{ url_for('inventory_report') }}"
+                   class="nav-link">
+                    Inventory Reports
+                </a>
+
+            {% endif %}
 
             <a href="{{ url_for('logout') }}" class="nav-link">
                 Logout
@@ -183,6 +188,7 @@
         </nav>
 
     </aside>
+
 
     <!-- MAIN CONTENT -->
     <main class="main-content">
@@ -199,15 +205,37 @@
                     {% endif %}
                 </h1>
 
-                <p>Enter the supplier's contact information below.</p>
+                <p>
+                    Enter the supplier's contact information below.
+                </p>
 
             </div>
+
+
+            <!-- FLASH MESSAGES -->
+            {% with messages = get_flashed_messages(with_categories=true) %}
+
+                {% if messages %}
+
+                    {% for category, message in messages %}
+
+                        <div class="flash-message">
+                            {{ message }}
+                        </div>
+
+                    {% endfor %}
+
+                {% endif %}
+
+            {% endwith %}
+
 
             <div class="supplier-form-card">
 
                 <form method="POST">
 
                     <div class="form-grid">
+
 
                         <!-- SUPPLIER NAME -->
                         <div class="form-group full-width">
@@ -227,6 +255,7 @@
 
                         </div>
 
+
                         <!-- CONTACT PERSON -->
                         <div class="form-group">
 
@@ -243,6 +272,7 @@
                             >
 
                         </div>
+
 
                         <!-- PHONE -->
                         <div class="form-group">
@@ -261,6 +291,7 @@
 
                         </div>
 
+
                         <!-- EMAIL -->
                         <div class="form-group full-width">
 
@@ -277,6 +308,7 @@
                             >
 
                         </div>
+
 
                         <!-- ADDRESS -->
                         <div class="form-group full-width">
@@ -295,19 +327,26 @@
 
                     </div>
 
+
+                    <!-- FORM BUTTONS -->
                     <div class="form-actions">
 
                         <button type="submit" class="save-btn">
+
                             {% if supplier %}
                                 Update Supplier
                             {% else %}
                                 Save Supplier
                             {% endif %}
+
                         </button>
+
 
                         <a href="{{ url_for('suppliers') }}"
                            class="cancel-btn">
+
                             Cancel
+
                         </a>
 
                     </div>
