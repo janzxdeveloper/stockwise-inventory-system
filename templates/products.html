@@ -1,8 +1,10 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
     <title>Products | StockWise</title>
 
     <link rel="stylesheet"
@@ -24,6 +26,7 @@
         <p class="sidebar-label">MAIN MENU</p>
 
         <nav>
+
             <a href="{{ url_for('dashboard') }}" class="nav-link">
                 <span>▦</span> Dashboard
             </a>
@@ -49,16 +52,22 @@
             </a>
 
             {% if session.role == 'admin' %}
-            <a href="{{ url_for('inventory_report') }}" class="nav-link">
-                <span>▧</span> Inventory Reports
-            </a>
+
+                <a href="{{ url_for('inventory_report') }}" class="nav-link">
+                    <span>▧</span> Inventory Reports
+                </a>
+
             {% endif %}
+
         </nav>
 
         <div class="sidebar-bottom">
-            <a href="{{ url_for('logout') }}" class="nav-link logout-link">
+
+            <a href="{{ url_for('logout') }}"
+               class="nav-link logout-link">
                 <span>↪</span> Logout
             </a>
+
         </div>
 
     </aside>
@@ -68,36 +77,57 @@
     <main class="dashboard-main">
 
         <header class="dashboard-header">
+
             <div>
                 <h1>Products</h1>
-                <p>Manage and organize your inventory products.</p>
+
+                <p>
+                    {% if session.role == 'admin' %}
+                        Manage and organize your inventory products.
+                    {% else %}
+                        View, search, and organize inventory products.
+                    {% endif %}
+                </p>
             </div>
 
+            <!-- ADMIN ONLY: ADD PRODUCT -->
             {% if session.role == 'admin' %}
-            <a href="{{ url_for('add_product') }}" class="primary-button">
-                + Add Product
-            </a>
+
+                <a href="{{ url_for('add_product') }}"
+                   class="primary-button">
+                    + Add Product
+                </a>
+
             {% endif %}
+
         </header>
 
 
         <!-- Flash Messages -->
         {% with messages = get_flashed_messages(with_categories=true) %}
+
             {% if messages %}
+
                 {% for category, message in messages %}
+
                     <div class="alert-message {{ category }}">
                         {{ message }}
                     </div>
+
                 {% endfor %}
+
             {% endif %}
+
         {% endwith %}
 
 
         <!-- Product Table -->
         <section class="dashboard-panel">
 
+
             <!-- Search and Sort Toolbar -->
             <div class="product-toolbar">
+
 
                 <!-- Linear Search -->
                 <form method="GET"
@@ -124,10 +154,11 @@
                     <button type="submit" class="primary-button">
                         Search
                     </button>
+
                 </form>
 
 
-                <!-- Binary Search -->
+                <!-- Hash Table and Binary Search -->
                 <form method="GET"
                       id="binary-search-form"
                       class="search-form">
@@ -141,6 +172,7 @@
                     <button type="submit" class="primary-button">
                         Find ID
                     </button>
+
                 </form>
 
 
@@ -167,12 +199,16 @@
                         <option value="">All Suppliers</option>
 
                         {% for supplier in suppliers %}
+
                             <option value="{{ supplier.supplier_id }}"
                                 {% if supplier_filter|string == supplier.supplier_id|string %}
                                     selected
                                 {% endif %}>
+
                                 {{ supplier.supplier_name }}
+
                             </option>
+
                         {% endfor %}
 
                     </select>
@@ -222,7 +258,9 @@
                             {% if sort == 'quantity' %}selected{% endif %}>
                             Quantity
                         </option>
+
                     </select>
+
 
                     <label for="algorithm">Sorting Algorithm</label>
 
@@ -239,6 +277,7 @@
                             {% if algorithm == 'insertion' %}selected{% endif %}>
                             Insertion Sort
                         </option>
+
                     </select>
 
                 </form>
@@ -249,84 +288,119 @@
             <!-- Product Table -->
             {% if products %}
 
-            <div class="table-wrapper">
+                <div class="table-wrapper">
 
-                <table>
-                    <thead>
-                        <tr>
-                            <th>ID</th>
-                            <th>Product Name</th>
-                            <th>Category</th>
-                            <th>Supplier</th>
-                            <th>Price</th>
-                            <th>Quantity</th>
-                            <th>Reorder Level</th>
+                    <table>
 
-                            {% if session.role == 'admin' %}
-                            <th>Actions</th>
-                            {% endif %}
-                        </tr>
-                    </thead>
+                        <thead>
 
-                    <tbody>
-                        {% for product in products %}
+                            <tr>
+                                <th>ID</th>
+                                <th>Product Name</th>
+                                <th>Category</th>
+                                <th>Supplier</th>
+                                <th>Price</th>
+                                <th>Quantity</th>
+                                <th>Reorder Level</th>
 
-                        <tr>
-                            <td>#{{ product.product_id }}</td>
+                                {% if session.role == 'admin' %}
+                                    <th>Actions</th>
+                                {% endif %}
 
-                            <td>{{ product.product_name }}</td>
+                            </tr>
 
-                            <td>{{ product.category }}</td>
+                        </thead>
 
-                            <td>
-                                {{ product.supplier_name or 'No Supplier' }}
-                            </td>
 
-                            <td>₱{{ "%.2f"|format(product.price) }}</td>
+                        <tbody>
 
-                            <td>{{ product.quantity }}</td>
+                            {% for product in products %}
 
-                            <td>{{ product.reorder_level }}</td>
+                                <tr>
 
-                            {% if session.role == 'admin' %}
-                            <td>
-                                <div class="action-buttons">
+                                    <td>
+                                        #{{ product.product_id }}
+                                    </td>
 
-                                    <a href="{{ url_for('edit_product',
-                                        product_id=product.product_id) }}"
-                                       class="edit-button">
-                                        Edit
-                                    </a>
+                                    <td>
+                                        {{ product.product_name }}
+                                    </td>
 
-                                    <form method="POST"
-                                          action="{{ url_for('delete_product',
-                                          product_id=product.product_id) }}"
-                                          onsubmit="return confirm('Delete this product?');">
+                                    <td>
+                                        {{ product.category }}
+                                    </td>
 
-                                        <button type="submit"
-                                                class="delete-button">
-                                            Delete
-                                        </button>
+                                    <td>
+                                        {{ product.supplier_name or 'No Supplier' }}
+                                    </td>
 
-                                    </form>
+                                    <td>
+                                        ₱{{ "%.2f"|format(product.price) }}
+                                    </td>
 
-                                </div>
-                            </td>
-                            {% endif %}
+                                    <td>
+                                        {{ product.quantity }}
+                                    </td>
 
-                        </tr>
+                                    <td>
+                                        {{ product.reorder_level }}
+                                    </td>
 
-                        {% endfor %}
-                    </tbody>
 
-                </table>
+                                    <!-- ADMIN ONLY: EDIT AND DELETE -->
+                                    {% if session.role == 'admin' %}
 
-            </div>
+                                        <td>
+
+                                            <div class="action-buttons">
+
+                                                <a href="{{ url_for(
+                                                    'edit_product',
+                                                    product_id=product.product_id
+                                                ) }}"
+                                                   class="edit-button">
+
+                                                    Edit
+
+                                                </a>
+
+
+                                                <form method="POST"
+                                                      action="{{ url_for(
+                                                          'delete_product',
+                                                          product_id=product.product_id
+                                                      ) }}"
+                                                      onsubmit="return confirm('Delete this product?');">
+
+                                                    <button type="submit"
+                                                            class="delete-button">
+
+                                                        Delete
+
+                                                    </button>
+
+                                                </form>
+
+                                            </div>
+
+                                        </td>
+
+                                    {% endif %}
+
+                                </tr>
+
+                            {% endfor %}
+
+                        </tbody>
+
+                    </table>
+
+                </div>
 
             {% else %}
 
                 <p class="empty-message">
-                    No products found. Add a product to get started.
+                    No products found.
                 </p>
 
             {% endif %}
@@ -340,6 +414,7 @@
 
 <!-- Binary Search Script -->
 <script>
+
 document.getElementById("binary-search-form").addEventListener(
     "submit",
     function(event) {
@@ -351,16 +426,18 @@ document.getElementById("binary-search-form").addEventListener(
         ).value;
 
         if (!productId || Number(productId) <= 0) {
+
             alert("Please enter a valid Product ID.");
             return;
+
         }
 
         window.location.href = "/products/find/" + productId;
 
     }
 );
+
 </script>
 
 </body>
 </html>
-```
