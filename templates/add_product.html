@@ -26,6 +26,7 @@
         <p class="sidebar-label">MAIN MENU</p>
 
         <nav>
+
             <a href="{{ url_for('dashboard') }}" class="nav-link">
                 <span>▦</span> Dashboard
             </a>
@@ -50,39 +51,63 @@
                 <span>⚠</span> Low Stock
             </a>
 
-            <a href="{{ url_for('inventory_report') }}" class="nav-link">
-                <span>▥</span> Inventory Reports
-            </a>
+            <!-- ADMIN ONLY -->
+            {% if session.role == 'admin' %}
+
+                <a href="{{ url_for('inventory_report') }}" class="nav-link">
+                    <span>▥</span> Inventory Reports
+                </a>
+
+            {% endif %}
+
         </nav>
 
         <div class="sidebar-bottom">
+
             <a href="{{ url_for('logout') }}" class="nav-link logout-link">
                 <span>↪</span> Logout
             </a>
+
         </div>
 
     </aside>
+
 
     <!-- MAIN CONTENT -->
     <main class="dashboard-main">
 
         <header class="dashboard-header">
+
             <div>
-                <h1>{{ 'Edit Product' if product else 'Add Product' }}</h1>
+
+                <h1>
+                    {{ 'Edit Product' if product else 'Add Product' }}
+                </h1>
+
                 <p>Enter the product information below.</p>
+
             </div>
+
         </header>
+
 
         <!-- FLASH MESSAGES -->
         {% with messages = get_flashed_messages(with_categories=true) %}
+
             {% if messages %}
+
                 {% for category, message in messages %}
+
                     <div class="alert-message {{ category }}">
                         {{ message }}
                     </div>
+
                 {% endfor %}
+
             {% endif %}
+
         {% endwith %}
+
 
         <section class="dashboard-panel product-form-panel">
 
@@ -90,9 +115,13 @@
 
                 <div class="product-form-grid">
 
+
                     <!-- PRODUCT NAME -->
                     <div class="form-group">
-                        <label for="product_name">Product Name</label>
+
+                        <label for="product_name">
+                            Product Name
+                        </label>
 
                         <input
                             type="text"
@@ -102,11 +131,16 @@
                             placeholder="Enter product name"
                             required
                         >
+
                     </div>
+
 
                     <!-- CATEGORY -->
                     <div class="form-group">
-                        <label for="category">Category</label>
+
+                        <label for="category">
+                            Category
+                        </label>
 
                         <input
                             type="text"
@@ -116,11 +150,16 @@
                             placeholder="Enter category"
                             required
                         >
+
                     </div>
+
 
                     <!-- PRICE -->
                     <div class="form-group">
-                        <label for="price">Price (₱)</label>
+
+                        <label for="price">
+                            Price (₱)
+                        </label>
 
                         <input
                             type="number"
@@ -132,26 +171,57 @@
                             placeholder="0.00"
                             required
                         >
+
                     </div>
+
 
                     <!-- QUANTITY -->
                     <div class="form-group">
-                        <label for="quantity">Quantity</label>
 
-                        <input
-                            type="number"
-                            id="quantity"
-                            name="quantity"
-                            min="0"
-                            value="{{ product.quantity if product else '' }}"
-                            placeholder="Enter quantity"
-                            required
-                        >
+                        <label for="quantity">
+                            Quantity
+                        </label>
+
+                        {% if product %}
+
+                            <input
+                                type="number"
+                                id="quantity"
+                                value="{{ product.quantity }}"
+                                readonly
+                            >
+
+                            <small>
+                                To change stock quantity, use Stock Transactions
+                                and submit a request for approval.
+                            </small>
+
+                        {% else %}
+
+                            <input
+                                type="number"
+                                id="quantity"
+                                name="quantity"
+                                min="0"
+                                value="0"
+                                required
+                            >
+
+                            <small>
+                                Initial quantity when creating a new product.
+                            </small>
+
+                        {% endif %}
+
                     </div>
+
 
                     <!-- REORDER LEVEL -->
                     <div class="form-group">
-                        <label for="reorder_level">Reorder Level</label>
+
+                        <label for="reorder_level">
+                            Reorder Level
+                        </label>
 
                         <input
                             type="number"
@@ -161,11 +231,16 @@
                             value="{{ product.reorder_level if product else 5 }}"
                             required
                         >
+
                     </div>
+
 
                     <!-- SUPPLIER DROPDOWN -->
                     <div class="form-group">
-                        <label for="supplier_id">Supplier</label>
+
+                        <label for="supplier_id">
+                            Supplier
+                        </label>
 
                         <select
                             id="supplier_id"
@@ -180,30 +255,39 @@
 
                                 <option
                                     value="{{ supplier.supplier_id }}"
-                                    {% if product and product.supplier_id == supplier.supplier_id %}
+                                    {% if product and product.supplier_id|string == supplier.supplier_id|string %}
                                         selected
                                     {% endif %}
                                 >
+
                                     {{ supplier.supplier_name }}
+
                                 </option>
 
                             {% endfor %}
 
                         </select>
+
                     </div>
 
                 </div>
+
 
                 <!-- FORM BUTTONS -->
                 <div class="product-form-actions">
 
                     <a href="{{ url_for('products') }}"
                        class="cancel-button">
+
                         Cancel
+
                     </a>
 
+
                     <button type="submit" class="primary-button">
+
                         {{ 'Save Changes' if product else 'Add Product' }}
+
                     </button>
 
                 </div>
