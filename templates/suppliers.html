@@ -11,7 +11,9 @@
           href="{{ url_for('static', filename='css/style.css') }}">
 
     <style>
-        .supplier-container { padding: 30px; }
+        .supplier-container {
+            padding: 30px;
+        }
 
         .supplier-header {
             display: flex;
@@ -41,7 +43,9 @@
             font-weight: 600;
         }
 
-        .add-supplier-btn:hover { background: #1d4ed8; }
+        .add-supplier-btn:hover {
+            background: #1d4ed8;
+        }
 
         .supplier-table-container {
             background: white;
@@ -111,7 +115,9 @@
         }
 
         @media (max-width: 600px) {
-            .supplier-container { padding: 15px; }
+            .supplier-container {
+                padding: 15px;
+            }
         }
     </style>
 </head>
@@ -157,11 +163,14 @@
                 Low Stock
             </a>
 
-            {% if session.get('role') == 'admin' %}
-            <a href="{{ url_for('inventory_report') }}"
-               class="nav-link">
-                Inventory Reports
-            </a>
+            <!-- ADMIN ONLY -->
+            {% if session.role == 'admin' %}
+
+                <a href="{{ url_for('inventory_report') }}"
+                   class="nav-link">
+                    Inventory Reports
+                </a>
+
             {% endif %}
 
             <a href="{{ url_for('logout') }}" class="nav-link">
@@ -172,6 +181,7 @@
 
     </aside>
 
+
     <!-- MAIN CONTENT -->
     <main class="main-content">
 
@@ -181,120 +191,163 @@
 
                 <div>
                     <h1>Supplier Management</h1>
-                    <p>Manage your inventory suppliers.</p>
+
+                    <p>
+                        {% if session.role == 'admin' %}
+                            Manage your inventory suppliers.
+                        {% else %}
+                            View your inventory suppliers.
+                        {% endif %}
+                    </p>
                 </div>
 
-                {% if session.get('role') == 'admin' %}
-                <a href="{{ url_for('add_supplier') }}"
-                   class="add-supplier-btn">
-                    + Add Supplier
-                </a>
+                <!-- ADMIN ONLY: ADD SUPPLIER -->
+                {% if session.role == 'admin' %}
+
+                    <a href="{{ url_for('add_supplier') }}"
+                       class="add-supplier-btn">
+                        + Add Supplier
+                    </a>
+
                 {% endif %}
 
             </div>
 
+
             <!-- FLASH MESSAGES -->
             {% with messages = get_flashed_messages(with_categories=true) %}
+
                 {% for category, message in messages %}
+
                     <div class="flash-message">
                         {{ message }}
                     </div>
+
                 {% endfor %}
+
             {% endwith %}
+
 
             <!-- SUPPLIER TABLE -->
             <div class="supplier-table-container">
 
                 {% if suppliers %}
 
-                <table class="supplier-table">
+                    <table class="supplier-table">
 
-                    <thead>
-                        <tr>
-                            <th>ID</th>
-                            <th>Supplier Name</th>
-                            <th>Contact Person</th>
-                            <th>Phone</th>
-                            <th>Email</th>
-                            <th>Products</th>
+                        <thead>
 
-                            {% if session.get('role') == 'admin' %}
-                            <th>Actions</th>
-                            {% endif %}
-                        </tr>
-                    </thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Supplier Name</th>
+                                <th>Contact Person</th>
+                                <th>Phone</th>
+                                <th>Email</th>
+                                <th>Products</th>
 
-                    <tbody>
+                                <!-- ADMIN ONLY -->
+                                {% if session.role == 'admin' %}
+                                    <th>Actions</th>
+                                {% endif %}
 
-                        {% for supplier in suppliers %}
+                            </tr>
 
-                        <tr>
+                        </thead>
 
-                            <td>{{ supplier.supplier_id }}</td>
 
-                            <td>
-                                <strong>{{ supplier.supplier_name }}</strong>
-                            </td>
+                        <tbody>
 
-                            <td>
-                                {{ supplier.contact_person or 'N/A' }}
-                            </td>
+                            {% for supplier in suppliers %}
 
-                            <td>
-                                {{ supplier.phone or 'N/A' }}
-                            </td>
+                                <tr>
 
-                            <td>
-                                {{ supplier.email or 'N/A' }}
-                            </td>
+                                    <td>
+                                        {{ supplier.supplier_id }}
+                                    </td>
 
-                            <td>
-                                {{ supplier.product_count }}
-                            </td>
+                                    <td>
+                                        <strong>
+                                            {{ supplier.supplier_name }}
+                                        </strong>
+                                    </td>
 
-                            {% if session.get('role') == 'admin' %}
-                            <td>
+                                    <td>
+                                        {{ supplier.contact_person or 'N/A' }}
+                                    </td>
 
-                                <a href="{{ url_for(
-                                    'edit_supplier',
-                                    supplier_id=supplier.supplier_id
-                                ) }}"
-                                   class="action-btn edit-btn">
-                                    Edit
-                                </a>
+                                    <td>
+                                        {{ supplier.phone or 'N/A' }}
+                                    </td>
 
-                                <form method="POST"
-                                      action="{{ url_for(
-                                          'delete_supplier',
-                                          supplier_id=supplier.supplier_id
-                                      ) }}"
-                                      style="display:inline;"
-                                      onsubmit="return confirm('Delete this supplier? Products assigned to this supplier will become unassigned.');">
+                                    <td>
+                                        {{ supplier.email or 'N/A' }}
+                                    </td>
 
-                                    <button type="submit"
-                                            class="action-btn delete-btn">
-                                        Delete
-                                    </button>
+                                    <td>
+                                        {{ supplier.product_count }}
+                                    </td>
 
-                                </form>
 
-                            </td>
-                            {% endif %}
+                                    <!-- ADMIN ONLY: EDIT AND DELETE -->
+                                    {% if session.role == 'admin' %}
 
-                        </tr>
+                                        <td>
 
-                        {% endfor %}
+                                            <a href="{{ url_for(
+                                                'edit_supplier',
+                                                supplier_id=supplier.supplier_id
+                                            ) }}"
+                                               class="action-btn edit-btn">
 
-                    </tbody>
+                                                Edit
 
-                </table>
+                                            </a>
+
+
+                                            <form method="POST"
+                                                  action="{{ url_for(
+                                                      'delete_supplier',
+                                                      supplier_id=supplier.supplier_id
+                                                  ) }}"
+                                                  style="display:inline;"
+                                                  onsubmit="return confirm('Delete this supplier? Products assigned to this supplier will become unassigned.');">
+
+                                                <button type="submit"
+                                                        class="action-btn delete-btn">
+
+                                                    Delete
+
+                                                </button>
+
+                                            </form>
+
+                                        </td>
+
+                                    {% endif %}
+
+                                </tr>
+
+                            {% endfor %}
+
+                        </tbody>
+
+                    </table>
 
                 {% else %}
 
-                <div class="empty-state">
-                    <h3>No Suppliers Yet</h3>
-                    <p>Add your first supplier to get started.</p>
-                </div>
+                    <div class="empty-state">
+
+                        <h3>No Suppliers Yet</h3>
+
+                        <p>
+                            {% if session.role == 'admin' %}
+                                Add your first supplier to get started.
+                            {% else %}
+                                No suppliers are currently available.
+                            {% endif %}
+                        </p>
+
+                    </div>
 
                 {% endif %}
 
